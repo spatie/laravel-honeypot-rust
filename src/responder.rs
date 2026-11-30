@@ -1,0 +1,36 @@
+use std::future::Future;
+
+use laravel::http::{Next, Request, Response};
+
+pub(crate) const REJECTION: &str =
+    "This form could not be accepted. Reload the page and try again.";
+
+/// Application-selected response to spam. May delegate to `next`, as in the PHP contract.
+pub trait SpamResponder: Send + Sync + 'static {
+    /// Handle a rejected submission after its event has been dispatched.
+    fn respond(
+        &self,
+        request: Request,
+        next: Next,
+    ) -> impl Future<Output = laravel::Result<Response>> + Send;
+}
+
+/// Returns an empty successful page without running the handler, matching the PHP default.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct BlankPageResponder;
+
+impl SpamResponder for BlankPageResponder {
+    async fn respond(&self, _request: Request, _next: Next) -> laravel::Result<Response> {
+        Ok(Response::new(""))
+    }
+}
+
+/// Returns a generic 422 response without flashing submitted values or exposing the reason.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RejectSpam;
+
+impl SpamResponder for RejectSpam {
+    async fn respond(&self, _request: Request, _next: Next) -> laravel::Result<Response> {
+        Ok(Response::new(REJECTION).with_status(422))
+    }
+}

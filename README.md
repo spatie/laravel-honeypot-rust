@@ -5,7 +5,7 @@
 
 Add an empty honeypot field and an authenticated, encrypted timing token to a form. Middleware rejects filled, missing, modified, too-fast, and expired submissions before the handler runs.
 
-This package is private and unpublished. It uses `laravel-rust =0.1.0` and requires Rust 1.99 or newer. Cargo publication is disabled.
+This package uses `laravel-rust =0.1.0` and requires Rust 1.99 or newer. It is available from GitHub, not crates.io. Cargo publication is disabled.
 
 ## Support us
 
@@ -15,11 +15,11 @@ We highly appreciate you sending us a postcard from your hometown, mentioning wh
 
 ## Installation
 
-Use a path dependency from a neighboring application, or a private Git dependency pinned to a reviewed revision:
+Use a path dependency from a neighboring application, or a Git dependency pinned to a reviewed revision:
 
 ```toml
 [dependencies]
-spatie-honeypot = { path = "../laravel-honeypot-rust" }
+spatie-laravel-honeypot = { path = "../laravel-honeypot-rust" }
 ```
 
 ## Usage
@@ -67,9 +67,15 @@ In your MiniJinja form:
 </form>
 ```
 
-Keep CSRF enabled. This middleware accepts URL-encoded POST forms, not multipart or JSON. Other POST content types receive 415. Other HTTP methods pass through unchanged.
+Keep CSRF enabled. Middleware accepts URL-encoded, multipart, and JSON POST bodies, including Inertia submissions. Other POST content types receive 415. Other HTTP methods pass through unchanged.
 
-Both protection fields are required by default. The empty field gets a fresh randomized name. A token is accepted from exactly one second through exactly two hours after rendering. Rejections return 422 with a reload-and-retry message, without revealing the reason or flashing submitted input. Configure the time window, field names, and optional behavior in the [usage guide](docs/usage.md).
+Both protection fields are required by default. The empty field gets a fresh randomized name. A token is accepted from exactly one second through exactly two hours after rendering. Spam dispatches a native `SpamDetectedEvent` and returns a blank successful page, matching the PHP responder. Use `.respond_with(RejectSpam)` for the previous generic 422 response, or implement `SpamResponder` yourself. Neither built-in responder flashes input.
+
+- [Configuration and environment settings](docs/usage.md#configuration-from-the-environment)
+- [Custom checkers, responders, and events](docs/usage.md#custom-checkers-responders-and-events)
+- [Inertia forms](docs/usage.md#inertia-forms)
+
+Setup stays explicit and per-form, with no global provider or package-tools dependency. Applications own encryption, form scopes, and middleware placement.
 
 Tokens are stateless and reusable within their lifetime. This is spam resistance, not authentication, replay prevention, or rate limiting. Do not cache pages containing these fields beyond the acceptance window.
 

@@ -44,3 +44,7 @@ cargo test --locked --test registration -- --nocapture
 ```
 
 Tests check valid registration input and the preserved raw body, filled and whitespace traps, missing/extra/nested/duplicate fields, modified/expired tokens, inclusive timing boundaries, wrong keys and form scopes, previous-key decryption, real validation-rule failures, and CSRF success/failure without the same-origin shortcut. DOM assertions check hidden inputs, tab exclusion, fresh names, and attribute escaping.
+
+`tests/framework.rs` ports PHP middleware scenarios using `#[laravel::test(app = create)]`, the native HTTP client, and `laravel::event::fake()`. It tests blank responses, required/optional fields, disabled timing checks, all non-POST methods, application-selected checkers/responders, JSON/multipart submissions, uploaded-file traps, and typed environment sections. With all features enabled, it round-trips serialized fields through native Inertia page props and a JSON POST.
+
+Also run `cargo test --locked --all-targets --no-default-features` to check an application without Inertia. This package has no private Git dependencies, so its CI does not need `SPATIE_GITHUB_TOKEN`.
