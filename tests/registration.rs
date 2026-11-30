@@ -16,7 +16,7 @@ use laravel::validation::{Rule, Validate};
 use scraper::{Html, Selector};
 use serde::Deserialize;
 use serde_json::json;
-use spatie_honeypot::{Config, ConfigError, Fields, Honeypot, ProtectAgainstSpam};
+use spatie_honeypot::{Config, ConfigError, Fields, Honeypot, ProtectAgainstSpam, RejectSpam};
 
 #[derive(Deserialize, Validate)]
 #[validate(anyone)]
@@ -61,7 +61,7 @@ fn app(config: Config) -> (Application, Honeypot, Arc<AtomicUsize>) {
                             "raw_body_preserved": request.content().is_some_and(|body| !body.is_empty()),
                         })))
                     }
-                }).middleware(ProtectAgainstSpam::new(for_routes.clone()));
+                }).middleware(ProtectAgainstSpam::new(for_routes.clone()).respond_with(RejectSpam));
                 route.post("/rule", move |request: Request| {
                     let honeypot = for_rules.clone();
                     async move {
@@ -70,10 +70,10 @@ fn app(config: Config) -> (Application, Honeypot, Arc<AtomicUsize>) {
                     }
                 });
                 route.post("/raw", |body: laravel::axum::body::Bytes| async move { body })
-                    .middleware(ProtectAgainstSpam::new(for_routes.clone()));
+                    .middleware(ProtectAgainstSpam::new(for_routes.clone()).respond_with(RejectSpam));
                 route.post("/limited", || async { "should not run" })
-                    .middleware((laravel::http::middleware::LimitBody::bytes(32), ProtectAgainstSpam::new(for_routes.clone())));
-                route.get("/control", || async { "unprotected get" }).middleware(ProtectAgainstSpam::new(for_routes));
+                    .middleware((laravel::http::middleware::LimitBody::bytes(32), ProtectAgainstSpam::new(for_routes.clone()).respond_with(RejectSpam)));
+                route.get("/control", || async { "unprotected get" }).middleware(ProtectAgainstSpam::new(for_routes).respond_with(RejectSpam));
             });
         }).create();
     app.travel_to(origin());
@@ -99,7 +99,7 @@ fn form(page: &TestResponse) -> Vec<(String, String)> {
         .collect()
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn raw_body_is_replayed_byte_for_byte_and_framework_limits_still_apply() {
     let (app, _, _) = app(Config::default());
     let page = app.get("/register").await;
@@ -119,7 +119,7 @@ async fn raw_body_is_replayed_byte_for_byte_and_framework_limits_still_apply() {
     app.post("/limited").form(&fields).await.assert_status(413);
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn forms_from_another_purpose_or_key_cannot_register() {
     let (app, honeypot, hits) = app(Config::default());
     let page = app.get("/register").await;
@@ -152,7 +152,7 @@ async fn forms_from_another_purpose_or_key_cannot_register() {
     assert_eq!(hits.load(Ordering::SeqCst), 0);
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn real_forms_enforce_both_exact_timing_boundaries() {
     // The framework clock uses SystemTime, whose Windows ticks are 100 nanoseconds.
     let tick = if cfg!(windows) { 100 } else { 1 };
@@ -194,7 +194,7 @@ async fn real_forms_enforce_both_exact_timing_boundaries() {
     }
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn filled_values_are_rejected_before_framework_trimming() {
     let (app, _, hits) = app(Config::default());
     let page = app.get("/register").await;
@@ -222,7 +222,7 @@ async fn filled_values_are_rejected_before_framework_trimming() {
     assert_eq!(hits.load(Ordering::SeqCst), 0);
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn missing_extra_nested_duplicate_and_modified_fields_fail_closed() {
     let (app, _, hits) = app(Config::default());
     let page = app.get("/register").await;
@@ -300,7 +300,7 @@ async fn missing_extra_nested_duplicate_and_modified_fields_fail_closed() {
     assert_eq!(hits.load(Ordering::SeqCst), 0);
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn csrf_and_body_readers_coexist_without_origin_bypass() {
     let (app, _, hits) = app(Config::default());
     let page = app.get("/register").await;
@@ -342,7 +342,7 @@ async fn csrf_and_body_readers_coexist_without_origin_bypass() {
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn unrelated_fields_are_allowed_but_query_fields_cannot_replace_body_fields() {
     let (app, _, hits) = app(Config::default());
     let page = app.get("/register").await;
@@ -359,7 +359,7 @@ async fn unrelated_fields_are_allowed_but_query_fields_cannot_replace_body_field
     assert_eq!(hits.load(Ordering::SeqCst), 1);
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn tokens_are_bound_to_the_form_and_support_key_rotation() {
     for cipher in [Cipher::Aes256Cbc, Cipher::Aes256Gcm] {
         let key = Encrypter::generate_key(cipher);
@@ -406,7 +406,7 @@ async fn tokens_are_bound_to_the_form_and_support_key_rotation() {
     }
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn real_validation_rule_runs_for_absent_and_wrongly_typed_values() {
     let (app, _, _) = app(Config::default());
     let page = app.get("/register").await;
@@ -442,7 +442,7 @@ async fn real_validation_rule_runs_for_absent_and_wrongly_typed_values() {
     app.post("/rule").json(json!({"name": "Zoë", "email": "zoe@example.com", "password": "correct password", "password_confirmation": "correct password"})).await.assert_status(422);
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn rendering_produces_fresh_hidden_safe_fields_and_respects_disable_switch() {
     let (app, _, _) = app(Config::default());
     let first = app.get("/register").await;
@@ -494,7 +494,7 @@ async fn rendering_produces_fresh_hidden_safe_fields_and_respects_disable_switch
     );
 }
 
-#[tokio::test]
+#[laravel::test]
 async fn explicit_optional_disabled_and_fixed_name_settings_work() {
     let (disabled, _, _) = app(Config {
         enabled: false,
@@ -548,10 +548,10 @@ async fn explicit_optional_disabled_and_fixed_name_settings_work() {
         .post("/register")
         .json(json!({}))
         .await
-        .assert_status(415);
+        .assert_status(422);
 }
 
-#[test]
+#[laravel::test]
 fn invalid_configuration_is_rejected_before_serving() {
     let honeypot = Honeypot::new(Encrypter::new([7; 32], Cipher::Aes256Cbc).unwrap());
     for (name, timing) in [
