@@ -81,7 +81,7 @@ fn app(config: Config) -> (Application, Honeypot, Arc<AtomicUsize>) {
 }
 
 fn origin() -> Timestamp {
-    "2026-11-30T12:00:00.123456789Z".parse().unwrap()
+    "2026-11-30T12:00:00.123456700Z".parse().unwrap()
 }
 
 fn form(page: &TestResponse) -> Vec<(String, String)> {
@@ -154,13 +154,15 @@ async fn forms_from_another_purpose_or_key_cannot_register() {
 
 #[tokio::test]
 async fn real_forms_enforce_both_exact_timing_boundaries() {
+    // The framework clock uses SystemTime, whose Windows ticks are 100 nanoseconds.
+    let tick = if cfg!(windows) { 100 } else { 1 };
     for (age, status) in [
-        (-1, 422),
+        (-tick, 422),
         (0, 422),
-        (999_999_999, 422),
+        (1_000_000_000 - tick, 422),
         (1_000_000_000, 200),
         (7_200_000_000_000, 200),
-        (7_200_000_000_001, 422),
+        (7_200_000_000_000 + tick, 422),
     ] {
         let (app, _, hits) = app(Config::default());
         let page = app.get("/register").await;
@@ -170,6 +172,10 @@ async fn real_forms_enforce_both_exact_timing_boundaries() {
                 .checked_add(SignedDuration::from_nanos(age))
                 .unwrap(),
         );
+        let actual_age = app
+            .scope(async || laravel::now().timestamp().as_nanosecond() - origin().as_nanosecond())
+            .await;
+        assert_eq!(actual_age, i128::from(age));
         let response = app
             .post("/register")
             .with_cookies_from(&page)

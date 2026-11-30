@@ -29,7 +29,7 @@ let honeypot = Honeypot::new(encrypter).configure(Config {
 
 Names must begin with an ASCII letter, contain only ASCII letters, digits, or underscores, and be at most 64 bytes long. The two names must differ and neither may start with the other's underscore prefix. Their exact names, underscore prefixes, and bracketed forms are reserved for protection. Ordinary fields such as `name`, `newsletter`, and `my_nameish` are not reserved by the defaults.
 
-The maximum age must be positive and at least the minimum age. Both boundaries are inclusive, with nanosecond precision and no whole-second rounding. Clock rollback rejects the token until its minimum age is reached. Keep server clocks synchronized.
+The maximum age must be positive and at least the minimum age. Both boundaries are inclusive, compared in nanoseconds without whole-second rounding. Precision is limited by the framework's platform clock; Windows `SystemTime` uses 100-nanosecond ticks. Clock rollback rejects the token until its minimum age is reached. Keep server clocks synchronized.
 
 `enabled: false` disables generation and checking. `randomize_name: false` uses the exact configured trap name but still authenticates it in the timing token. `required: false` permits a request only when both protection fields are absent; a partially supplied pair still fails. Keep `required: true` on registration routes.
 

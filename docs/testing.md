@@ -35,7 +35,7 @@ cargo audit
 
 CI runs stable checks on Linux, macOS and Windows, and the MSRV and audit checks on Linux. An audit requires access to the RustSec advisory database.
 
-`tests/registration.rs` boots the real framework with sessions, CSRF, MiniJinja, and registration routes. It extracts fields from a rendered GET form and submits actual URL-encoded POST bodies through the full middleware stack. The clock stops at a fractional timestamp so boundary checks catch truncation. No database or network listener is needed.
+`tests/registration.rs` boots the real framework with sessions, CSRF, MiniJinja, and registration routes. It extracts fields from a rendered GET form and submits actual URL-encoded POST bodies through the full middleware stack. The clock stops at a fractional timestamp so boundary checks catch truncation. Tests check each boundary and one representable clock tick beyond it: 100 nanoseconds on Windows, one nanosecond elsewhere. They assert the clock reached the requested instant before submitting. No database or network listener is needed.
 
 Print the observed HTTP outcomes with:
 
