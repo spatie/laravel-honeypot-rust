@@ -1,19 +1,30 @@
 [package]
-name = {{crate_name_quoted}}
+name = "spatie-honeypot"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.89"
-authors = [{{author_quoted}}]
-description = {{description_quoted}}
+rust-version = "1.99"
+publish = false
+authors = ["Freek Van der Herten <freek@spatie.be>"]
+description = "Preventing spam submitted through forms"
 license = "MIT"
-repository = "https://github.com/{{owner}}/{{repository}}"
-documentation = "https://docs.rs/{{crate_name}}"
+repository = "https://github.com/spatie/laravel-honeypot-rust"
 readme = "README.md"
 keywords = ["spatie"]
 categories = ["development-tools"]
-include = ["/src/", "/tests/*.rs", "/build.rs", "/docs/", "/README.md", "/LICENSE.md", "/CHANGELOG.md", "/CONTRIBUTING.md", "/SECURITY.md", "/Cargo.lock"]
+include = ["/src/", "/tests/", "/build.rs", "/docs/", "/README.md", "/LICENSE.md", "/CHANGELOG.md", "/CONTRIBUTING.md", "/SECURITY.md", "/Cargo.lock"]
 
 [dependencies]
+html-escape = "0.2"
+laravel = { package = "laravel-rust", version = "=0.1.0", default-features = false, features = ["minijinja"] }
+minijinja = "2"
+serde = { version = "1", features = ["derive"] }
+serde_urlencoded = "0.7"
+thiserror = "2"
+
+[dev-dependencies]
+scraper = "0.29"
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt"] }
 
 [lints.rust]
 unsafe_code = "forbid"

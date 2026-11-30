@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head><title>Register</title></head>
+<body>
+<form method="post" action="/register">
+    {{ honeypot_fields() }}
+    {{ csrf_field() }}
+    <label>Name <input name="name" value="Zoë Example"></label>
+    <label>Email <input name="email" type="email" value="zoe@example.com"></label>
+    <label>Password <input name="password" type="password" value="correct password"></label>
+    <label>Confirm password <input name="password_confirmation" type="password" value="correct password"></label>
+    <button>Register</button>
+</form>
+</body>
+</html>

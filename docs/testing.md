@@ -21,9 +21,9 @@ README.md and all Markdown pages in docs/ participate in rustdoc tests. Setup li
 Check the minimum supported Rust version:
 
 ```sh
-rustup toolchain install 1.89.0 --profile minimal
-cargo +1.89.0 test --locked --all-targets --all-features
-cargo +1.89.0 test --locked --doc --all-features
+rustup toolchain install 1.99.0 --profile minimal
+cargo +1.99.0 test --locked --all-targets --all-features
+cargo +1.99.0 test --locked --doc --all-features
 ```
 
 Check security advisories:
@@ -34,3 +34,13 @@ cargo audit
 ```
 
 CI runs stable checks on Linux, macOS and Windows, and the MSRV and audit checks on Linux. An audit requires access to the RustSec advisory database.
+
+`tests/registration.rs` boots the real framework with sessions, CSRF, MiniJinja, and registration routes. It extracts fields from a rendered GET form and submits actual URL-encoded POST bodies through the full middleware stack. The clock stops at a fractional timestamp so boundary checks catch truncation. No database or network listener is needed.
+
+Print the observed HTTP outcomes with:
+
+```sh
+cargo test --locked --test registration -- --nocapture
+```
+
+Tests check valid registration input and the preserved raw body, filled and whitespace traps, missing/extra/nested/duplicate fields, modified/expired tokens, inclusive timing boundaries, wrong keys and form scopes, previous-key decryption, real validation-rule failures, and CSRF success/failure without the same-origin shortcut. DOM assertions check hidden inputs, tab exclusion, fresh names, and attribute escaping.
