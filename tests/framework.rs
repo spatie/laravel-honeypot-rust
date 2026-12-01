@@ -65,12 +65,8 @@ fn create() -> Application {
         })
         .unwrap();
     Application::configure()
-        .replace_env(Env::from_iter([
-            ("APP_ENV", "testing"),
-            ("SESSION_DRIVER", "memory"),
-        ]))
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_config(|config, env| {
-            config.app.key = Some(Encrypter::generate_key(Cipher::Aes256Cbc));
             config.set(Config::from_env(env));
         })
         .with_routing(move |routing, _| {
@@ -280,13 +276,7 @@ async fn invalid_and_unsupported_bodies_return_native_errors_without_spam_events
 #[laravel::test]
 async fn real_event_listeners_run_before_the_responder_and_failures_propagate() {
     let app = Application::configure()
-        .replace_env(Env::from_iter([
-            ("APP_ENV", "testing"),
-            ("SESSION_DRIVER", "memory"),
-        ]))
-        .with_config(|config, _| {
-            config.app.key = Some(Encrypter::generate_key(Cipher::Aes256Cbc));
-        })
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_events(|events, _| {
             events.listen(|event: event::Event<SpamDetectedEvent>| async move {
                 assert_eq!(event.reason, Spam::Filled);
@@ -354,15 +344,14 @@ fn native_typed_config_reads_every_environment_option_and_reports_invalid_values
 #[laravel::test]
 async fn typed_config_controls_generated_fields_and_route_protection() {
     let app = Application::configure()
-        .replace_env(Env::from_iter([
-            ("APP_ENV", "testing"),
-            ("SESSION_DRIVER", "memory"),
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([
             ("HONEYPOT_NAME", "contact_name"),
             ("HONEYPOT_VALID_FROM", "contact_time"),
             ("HONEYPOT_SCOPE", "contact"),
             ("HONEYPOT_SECONDS", "0"),
             ("HONEYPOT_RANDOMIZE", "false"),
-        ]))
+        ])
         .with_providers(|providers| {
             providers.add(service_provider());
         })
@@ -424,6 +413,7 @@ async fn resolving_invalid_package_settings_preserves_the_typed_error() {
 
 #[laravel::test]
 async fn applications_can_replace_the_package_service_without_an_application_key() {
+    // This resolution probe deliberately has no key; for_testing would generate one.
     let app = Application::configure()
         .replace_env(Env::default())
         .with_providers(|providers| {
@@ -456,13 +446,7 @@ mod inertia {
     fn create() -> Application {
         let honeypot = Honeypot::new(Encrypter::new([7; 32], Cipher::Aes256Cbc).unwrap());
         Application::configure()
-            .replace_env(Env::from_iter([
-                ("APP_ENV", "testing"),
-                ("SESSION_DRIVER", "memory"),
-            ]))
-            .with_config(|config, _| {
-                config.app.key = Some(Encrypter::generate_key(Cipher::Aes256Cbc));
-            })
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
             .with_middleware(|middleware, _| {
                 middleware.web(|web| {
                     web.append(inertia::middleware(HandleInertiaRequests));
