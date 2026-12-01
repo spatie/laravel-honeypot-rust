@@ -1,5 +1,6 @@
 //! Makes every Markdown guide available to rustdoc's doctest runner.
 
+use std::io::Write;
 use std::{env, fs, io, path::Path};
 
 fn collect_pages(directory: &Path, pages: &mut Vec<std::path::PathBuf>) -> io::Result<()> {
@@ -20,20 +21,20 @@ fn main() -> io::Result<()> {
     collect_pages(Path::new("docs"), &mut pages)?;
     pages.sort();
 
-    let mut tests = String::new();
+    let output =
+        env::var_os("OUT_DIR").ok_or_else(|| io::Error::other("Cargo must set OUT_DIR"))?;
+    let mut tests = fs::File::create(Path::new(&output).join("documentation.rs"))?;
     for (index, path) in pages.iter().enumerate() {
         // A Rust string literal also escapes Windows paths and quotes in paths.
         let path = fs::canonicalize(path)?;
-        tests.push_str(&format!(
-            "#[doc = include_str!({:?})]\nmod page_{index} {{}}\n",
+        writeln!(
+            tests,
+            "#[doc = include_str!({:?})]\nmod page_{index} {{}}",
             path.to_str().ok_or_else(|| io::Error::new(
                 io::ErrorKind::InvalidData,
                 "Documentation paths must be UTF-8"
             ))?
-        ));
+        )?;
     }
-    fs::write(
-        Path::new(&env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR")).join("documentation.rs"),
-        tests,
-    )
+    Ok(())
 }

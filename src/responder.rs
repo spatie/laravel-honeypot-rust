@@ -5,9 +5,12 @@ use laravel::http::{Next, Request, Response};
 pub(crate) const REJECTION: &str =
     "This form could not be accepted. Reload the page and try again.";
 
-/// Application-selected response to spam. May delegate to `next`, as in the PHP contract.
+/// Application-selected response to spam. May delegate to `next` to continue the pipeline.
 pub trait SpamResponder: Send + Sync + 'static {
     /// Handle a rejected submission after its event has been dispatched.
+    ///
+    /// # Errors
+    /// Returns any operational error that prevents the responder from handling spam.
     fn respond(
         &self,
         request: Request,
@@ -15,7 +18,7 @@ pub trait SpamResponder: Send + Sync + 'static {
     ) -> impl Future<Output = laravel::Result<Response>> + Send;
 }
 
-/// Returns an empty successful page without running the handler, matching the PHP default.
+/// Returns an empty successful page without running the handler.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct BlankPageResponder;
 

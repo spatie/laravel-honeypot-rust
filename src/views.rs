@@ -1,3 +1,4 @@
+use html_escape::encode_double_quoted_attribute as escape;
 use serde::Serialize;
 
 use crate::Honeypot;
@@ -16,13 +17,12 @@ pub struct Fields {
 }
 
 impl Fields {
-    /// Escaped HTML marked safe for MiniJinja. Needs no inline styles or CSP nonce.
+    /// Escaped HTML marked safe for `MiniJinja`. Needs no inline styles or CSP nonce.
     #[must_use]
     pub fn html(&self) -> minijinja::Value {
         if !self.enabled {
             return minijinja::Value::from_safe_string(String::new());
         }
-        let escape = |text: &str| html_escape::encode_double_quoted_attribute(text).into_owned();
         minijinja::Value::from_safe_string(format!(
             "<div hidden aria-hidden=\"true\"><input type=\"text\" name=\"{}\" value=\"\" autocomplete=\"off\" tabindex=\"-1\"><input type=\"hidden\" name=\"{}\" value=\"{}\" autocomplete=\"off\" tabindex=\"-1\"></div>",
             escape(&self.name_field),
@@ -33,16 +33,20 @@ impl Fields {
 }
 
 impl Honeypot {
-    /// Registers the native MiniJinja `honeypot_fields()` function, generating fresh safe HTML.
+    /// Registers the native `MiniJinja` `honeypot_fields()` function, generating fresh safe HTML.
     pub fn register(&self, environment: &mut minijinja::Environment<'static>) {
         let honeypot = self.clone();
         environment.add_function("honeypot_fields", move || {
-            honeypot.fields().map(|fields| fields.html()).map_err(|_| {
-                minijinja::Error::new(
-                    minijinja::ErrorKind::InvalidOperation,
-                    "could not generate honeypot fields",
-                )
-            })
+            honeypot
+                .fields()
+                .map(|fields| fields.html())
+                .map_err(|error| {
+                    minijinja::Error::new(
+                        minijinja::ErrorKind::InvalidOperation,
+                        "could not generate honeypot fields",
+                    )
+                    .with_source(error)
+                })
         });
     }
 }

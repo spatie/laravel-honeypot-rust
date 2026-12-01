@@ -38,7 +38,8 @@ jobs:
       - run: cargo test --locked --all-targets --no-default-features
       - run: cargo test --locked --doc --all-features
       - run: cargo doc --locked --no-deps --all-features
-      - run: cargo package --locked --allow-dirty
+      # Git-only dependencies cannot be normalized into a crates.io archive.
+      - run: cargo package --locked --list --allow-dirty
 
   msrv:
     name: MSRV / 1.99.0

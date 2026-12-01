@@ -4,6 +4,12 @@ All notable changes to `spatie-laravel-honeypot` will be documented in this file
 
 ## Unreleased
 
+- Add an optional package-tools service provider for typed config and an injectable Honeypot.
+- Return the native `EncryptError` from `Honeypot::fields` and retain template error sources.
+- Allow cloning middleware with non-Clone custom checkers, sharing the existing checker.
+- Separate request decoding from middleware orchestration and use native 415 errors for unsupported bodies.
+- Remove rendering and config-validation allocations, enable pedantic Clippy, and document public error contracts.
+- Organize setup and usage guides as task lists with tested Rust examples.
 - Rename the Cargo package to `spatie-laravel-honeypot`, keeping the `spatie_honeypot` import.
 - Add native spam events, replaceable checkers/responders, and the default blank-page responder.
 - Add JSON/Inertia and native multipart support, typed environment configuration, and optional timing checks.
