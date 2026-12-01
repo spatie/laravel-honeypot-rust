@@ -16,7 +16,7 @@ cargo package --locked --list
 
 - Set both `RUSTFLAGS` and `RUSTDOCFLAGS` to `-D warnings`. In POSIX shells, use `export RUSTFLAGS='-D warnings' RUSTDOCFLAGS='-D warnings'`. In PowerShell, set `$env:RUSTFLAGS = '-D warnings'` and `$env:RUSTDOCFLAGS = '-D warnings'`.
 - Clippy enables pedantic lints. Independent config switches keep booleans, and trait implementations retain the framework's async syntax.
-- `cargo package --list` checks the distribution file list. A crates.io archive cannot preserve the unpublished Git dependency on package-tools. Compilation and tests use the pinned Git revision; publication stays disabled.
+- `cargo package --list` checks the distribution file list. Version 0.1.0 and package-tools 0.1.0 are published on crates.io; `cargo package --locked` verifies a registry archive without publishing it.
 - README.md and all Markdown pages in docs/ participate in rustdoc tests. Setup lines prefixed with `# ` compile and execute but are hidden in rendered rustdoc.
 
 2. Check the minimum supported Rust version:

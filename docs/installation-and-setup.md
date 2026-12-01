@@ -7,16 +7,16 @@ weight: 3
 
 1. Install Rust 1.99 or newer using [rustup](https://rustup.rs/). The repository pins 1.99.0 in `rust-toolchain.toml`.
 
-2. Add a local path dependency. This package has `publish = false` and is distributed through GitHub, not crates.io:
+2. Install version 0.1.0 from crates.io:
 
 ```toml
 [dependencies]
-spatie-laravel-honeypot = { path = "../laravel-honeypot-rust" }
+spatie-laravel-honeypot = "0.1.0"
 ```
 
-For a Git dependency, use `https://github.com/spatie/laravel-honeypot-rust` and pin `rev` to a tested full commit ID. The repository is public; no GitHub token is needed to fetch it. Keep `Cargo.lock` committed.
+Keep `Cargo.lock` committed. For local development, use `path = "../laravel-honeypot-rust"` instead of the registry version.
 
-The runtime dependencies are `laravel-rust =0.1.0` with MiniJinja enabled and a pinned public Git revision of `spatie-laravel-package-tools`. No framework substitutes or local patches are needed.
+The runtime dependencies are `laravel-rust =0.1.0` with MiniJinja enabled and `spatie-laravel-package-tools` 0.1.0 from crates.io. No framework substitutes or local patches are needed.
 
 ## Configure the application
 
