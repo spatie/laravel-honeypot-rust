@@ -7,7 +7,6 @@ use std::sync::{
 use std::time::Duration;
 
 use laravel::Application;
-use laravel::config::Env;
 use laravel::crypt::{Cipher, Encrypter};
 use laravel::http::{Json, Request};
 use laravel::testing::{MakesHttpRequests, TestResponse};
@@ -40,7 +39,8 @@ fn app(config: Config) -> (Application, Honeypot, Arc<AtomicUsize>) {
     let hits = Arc::new(AtomicUsize::new(0));
     let registered = hits.clone();
     let app = Application::configure()
-        .replace_env(Env::from_iter([("APP_ENV", "testing"), ("SESSION_DRIVER", "memory"), ("SESSION_LIFETIME", "180")]))
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_env("SESSION_LIFETIME", "180")
         .with_config(move |config, _| { config.app.key = Some(key); })
         .with_views(move |views, _| {
             views.namespace("honeypot-test", laravel::embed!("tests/views"));

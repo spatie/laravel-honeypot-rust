@@ -7,11 +7,11 @@ weight: 3
 
 1. Install Rust 1.99 or newer using [rustup](https://rustup.rs/). The repository pins 1.99.0 in `rust-toolchain.toml`.
 
-2. Install version 0.1.0 from crates.io:
+2. Install version 0.1.1 from crates.io:
 
 ```toml
 [dependencies]
-spatie-laravel-honeypot = "0.1.0"
+spatie-laravel-honeypot = "0.1.1"
 ```
 
 Keep `Cargo.lock` committed. For local development, use `path = "../laravel-honeypot-rust"` instead of the registry version.

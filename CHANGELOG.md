@@ -4,6 +4,12 @@ All notable changes to `spatie-laravel-honeypot` will be documented in this file
 
 ## Unreleased
 
+## 0.1.1 - 2026-12-01
+
+- Preserve isolated framework defaults in HTTP, registration and Inertia tests and executable guides with `for_testing` and additive environment overrides. Keep deliberate missing-key probes minimal.
+
+## 0.1.0
+
 - Add an optional package-tools service provider for typed config and an injectable Honeypot.
 - Return the native `EncryptError` from `Honeypot::fields` and retain template error sources.
 - Allow cloning middleware with non-Clone custom checkers, sharing the existing checker.

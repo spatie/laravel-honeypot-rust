@@ -50,7 +50,7 @@ use laravel::Application;
 use spatie_honeypot::{Config, service_provider};
 
 let app = Application::configure()
-#   .replace_env(laravel::config::Env::default())
+#   .for_testing(env!("CARGO_MANIFEST_DIR"))
     .with_providers(|providers| {
         providers.add(service_provider());
     })
