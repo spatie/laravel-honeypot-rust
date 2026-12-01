@@ -3,11 +3,11 @@ name = "spatie-laravel-honeypot"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.99"
-publish = false
 authors = ["Freek Van der Herten <freek@spatie.be>"]
 description = "Preventing spam submitted through forms"
 license = "MIT"
 repository = "https://github.com/spatie/laravel-honeypot-rust"
+documentation = "https://docs.rs/spatie-laravel-honeypot"
 readme = "README.md"
 keywords = ["spatie"]
 categories = ["development-tools"]
@@ -26,7 +26,7 @@ minijinja = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_urlencoded = "0.7"
-spatie-laravel-package-tools = { git = "https://github.com/spatie/laravel-package-tools-rust", rev = "f6bd3392e3376617a7835b898d9b4daeae54bf55" }
+spatie-laravel-package-tools = "0.1.0"
 thiserror = "2"
 
 [dev-dependencies]
