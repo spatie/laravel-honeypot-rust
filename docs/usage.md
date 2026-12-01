@@ -5,7 +5,7 @@ weight: 4
 
 ## Configure a form
 
-Start with the default protection, then replace the settings as needed:
+1. Start with the default protection, then replace the settings as needed:
 
 ```rust
 # use laravel::crypt::{Cipher, Encrypter};
@@ -27,32 +27,41 @@ let honeypot = Honeypot::new(encrypter).configure(Config {
 # }
 ```
 
-Names must begin with an ASCII letter, contain only ASCII letters, digits, or underscores, and be at most 64 bytes long. The two names must differ and neither may start with the other's underscore prefix. Their exact names, underscore prefixes, and bracketed forms are reserved for protection. Ordinary fields such as `name`, `newsletter`, and `my_nameish` are not reserved by the defaults.
+2. Choose field names and a time window:
 
-The maximum age must be positive and at least the minimum age. Both boundaries are inclusive, compared in nanoseconds without whole-second rounding. Precision is limited by the framework's platform clock; Windows `SystemTime` uses 100-nanosecond ticks. Clock rollback rejects the token until its minimum age is reached. Keep server clocks synchronized.
+- Names must begin with an ASCII letter, contain only ASCII letters, digits, or underscores, and be at most 64 bytes long.
+- The names must differ and neither may start with the other's underscore prefix. Their exact names, underscore prefixes, and bracketed forms are reserved for protection. Ordinary fields such as `name`, `newsletter`, and `my_nameish` are not reserved by the defaults.
+- The maximum age must be positive and at least the minimum age. Both boundaries are inclusive, compared in nanoseconds without whole-second rounding.
+- Precision is limited by the framework's platform clock; Windows `SystemTime` uses 100-nanosecond ticks. Clock rollback rejects the token until its minimum age is reached. Keep server clocks synchronized.
 
-`enabled: false` disables generation and checking. `randomize_name: false` uses the exact configured trap name but still authenticates it in the timing token. `required: false` permits a request only when both protection fields are absent; a partially supplied pair still fails. Keep `required: true` on registration routes.
+3. Change only the switches your form needs:
 
-Set `check_timing: false` to check only the empty trap. The trap remains required unless `required` is also false. Missing, malformed, or future timing tokens are ignored in this mode. The rendered fields keep the same shape so the frontend does not need a second form layout.
+- `enabled: false` disables generation and checking.
+- `randomize_name: false` uses the exact configured trap name but still authenticates it in the timing token.
+- `required: false` permits a request only when both protection fields are absent; a partially supplied pair still fails. Keep `required: true` on registration routes.
+- `check_timing: false` checks only the empty trap. The trap remains required unless `required` is also false. Missing, malformed, or future timing tokens are ignored in this mode. Rendered fields keep the same shape.
 
 ## Configuration from the environment
 
-Use a native typed config section. No process-global environment reads are needed:
+1. Register the service provider to load a typed config section from the framework's environment:
 
 ```rust
 use laravel::Application;
-use spatie_honeypot::Config;
+use spatie_honeypot::{Config, service_provider};
 
 let app = Application::configure()
-    .with_config(|config, env| {
-        config.set(Config::from_env(env));
+#   .replace_env(laravel::config::Env::default())
+    .with_providers(|providers| {
+        providers.add(service_provider());
     })
     .create();
 let settings = app.config().section::<Config>().clone();
-# drop(settings);
+# assert_eq!(settings.scope, "honeypot");
 ```
 
-Pass that section to `Honeypot::configure` when constructing each form's protection. Set a distinct scope for independent forms. The framework validates malformed environment values at startup.
+2. Override defaults in `with_config` and pass the section to `Honeypot::configure` for each independent form. The provider also binds a shared injectable `Honeypot`. Without the provider, call `config.set(Config::from_env(env))` yourself. The framework validates malformed environment values at startup.
+
+3. Set any of these environment options:
 
 - `HONEYPOT_ENABLED` sets `enabled`, default `true`.
 - `HONEYPOT_FIELDS_REQUIRED` sets `required`, default `true`. Set `false` for middleware covering forms without honeypot fields.
@@ -66,21 +75,20 @@ Pass that section to `Honeypot::configure` when constructing each form's protect
 
 ## Register middleware and templates
 
-Attach `ProtectAgainstSpam::new(honeypot.clone())` to the POST route. Register the MiniJinja helper through `views.minijinja(move |environment| honeypot.register(environment))`. The [README](../README.md) has a complete registration example.
+1. Attach `ProtectAgainstSpam::new(honeypot.clone())` to the POST route. Register the MiniJinja helper through `views.minijinja(move |environment| honeypot.register(environment))`. The [README](../README.md) has a complete registration example.
 
-Render `{{ honeypot_fields() }}` and `{{ csrf_field() }}` inside the form. Each render generates a fresh token and randomized name. The helper returns already-escaped, safe HTML. It needs no `|safe` filter and uses no inline styles or scripts. The inputs are inside a `hidden` container with `aria-hidden="true"` and have `tabindex="-1"`.
+2. Render `{{ honeypot_fields() }}` and `{{ csrf_field() }}` inside the form. Each render generates a fresh token and randomized name. The helper returns already-escaped, safe HTML. It needs no `|safe` filter and uses no inline styles or scripts. Inputs are inside a `hidden` container with `aria-hidden="true"` and have `tabindex="-1"`.
 
-You can also call `honeypot.fields()?` in a request or application scope and pass the serializable `Fields` to your template. Its fields are `enabled`, `name_field`, `timing_field`, and `token`. `Fields::html()` returns a MiniJinja safe value. Escape attributes when writing your own markup; never turn arbitrary user HTML into a safe value.
+3. For a custom template, call `honeypot.fields()?` in a request or application scope. Pass the serializable `Fields` to your template. Its fields are `enabled`, `name_field`, `timing_field`, and `token`. `Fields::html()` returns a MiniJinja safe value. Escape attributes when writing your own markup; never turn arbitrary user HTML into a safe value.
 
-Middleware reads through `Request::load_input()`, respecting the framework's body and field-count limits. URL-encoded and JSON bodies are checked before normalization can hide duplicate protection names or whitespace. Cached input and raw bytes remain readable downstream. Query parameters cannot replace body fields.
+- `Honeypot::fields()` returns `Result<Fields, laravel::crypt::EncryptError>`. Use `?` in framework handlers to convert it into a native application error. Template errors retain the encryption error as their source.
+- Middleware reads through `Request::load_input()`, respecting the framework's body and field-count limits. URL-encoded and JSON bodies are checked before normalization can hide duplicate protection names or whitespace. Cached input and raw bytes remain readable downstream. Query parameters cannot replace body fields.
 
-Multipart requests use native upload decoding and validation, including uploaded files. A file cannot replace a trap or timing token. Multipart values have already passed through the application's normal trimming/null conversion and duplicate handling, as in PHP. Configure input normalization separately if your application must distinguish raw whitespace in multipart fields. The package does not install an alternate upload parser.
-
-The `hidden` attribute needs no inline style, style tag, script, or CSP nonce. There is no separate CSP switch. `honeypot_fields()` and serializable `Fields` are the native template equivalents; Blade and Livewire are not framework APIs here.
+- Multipart requests use native upload decoding and validation, including uploaded files. A file cannot replace a trap or timing token. Multipart values have already passed through the application's normal trimming/null conversion and duplicate handling. Configure input normalization separately if your application must distinguish raw whitespace in multipart fields.
 
 ## Use the validation rule
 
-`Honeypot` implements the real `ValidationRule` trait. Attach it to the timing field on your input type's request validation:
+1. Attach `Honeypot` as an implicit `ValidationRule` to your configured timing field:
 
 ```rust
 # use laravel::{http::Request, validation::{Rule, Validate}};
@@ -97,21 +105,25 @@ async fn register(request: Request, honeypot: Honeypot) -> laravel::Result<Strin
 }
 ```
 
-The rule is implicit, so it runs when the timing field is absent or blank. It checks the complete input tree, not only that field. Arrays, objects, numbers, booleans, and uploaded files cannot stand in for a trap or token. Null and exactly empty text are accepted in the trap. Use your configured timing field name instead of `valid_from` when changing it.
+2. Use middleware for untrusted browser forms:
 
-A validation rule sees values after framework normalization. It cannot recover duplicate scalar fields already discarded by a parser or distinguish whitespace that earlier middleware converted to null. Use `ProtectAgainstSpam` for untrusted browser registration forms. Rule failures use the framework's normal validation response, including redirects for session forms and 422 JSON responses for API clients. Operational errors retain their own status.
+- The rule runs when the timing field is absent or blank and checks the complete input tree. Arrays, objects, numbers, booleans, and uploaded files cannot stand in for a trap or token. Null and exactly empty text are accepted in the trap.
+- A rule sees values after framework normalization. It cannot recover duplicate scalar fields already discarded by a parser or distinguish whitespace that earlier middleware converted to null. Use `ProtectAgainstSpam` when those distinctions matter.
+- Rule failures use the framework's normal validation response, including redirects for session forms and 422 JSON responses for API clients. Operational errors retain their own status.
 
 ## Handle rejected forms
 
-The default `BlankPageResponder` returns an empty 200 response without running the handler. Add `.respond_with(spatie_honeypot::RejectSpam)` for 422 with `This form could not be accepted. Reload the page and try again.` Neither built-in responder flashes input or reveals the rejection reason. Body parsing failures may return 400 or 413; unsupported POST content types return 415. Other HTTP methods are not protected.
+- The default `BlankPageResponder` returns an empty 200 response without running the handler.
+- Add `.respond_with(spatie_honeypot::RejectSpam)` for 422 with `This form could not be accepted. Reload the page and try again.` Neither built-in responder flashes input or reveals the rejection reason.
+- Body parsing failures may return 400 or 413; unsupported POST content types return 415 through the framework's error handler. Other HTTP methods are not protected.
 
-`Honeypot::check(&InputObject)` is available for integrations that already own a parsed input tree. It returns a typed `Spam` reason without changing input. Do not log raw requests, timing tokens, or encryption keys to diagnose spam.
+- `Honeypot::check(&InputObject)` returns a typed `Spam` reason without changing input. Do not log raw requests, timing tokens, or encryption keys to diagnose spam.
 
-Exclude forms containing these fields from shared response caches. Tokens are stateless and can be replayed within their lifetime, so use CSRF and throttling separately. Rotating keys invalidates existing forms unless their key remains in the framework's previous-key configuration.
+- Exclude forms containing these fields from shared response caches. Tokens are stateless and can be replayed within their lifetime, so use CSRF and throttling separately. Rotating keys invalidates existing forms unless their key remains in the framework's previous-key configuration.
 
 ## Custom checkers, responders, and events
 
-Implement `SpamProtection` to replace the checker, and `SpamResponder` to replace the response. Pass application-owned instances to `ProtectAgainstSpam::new(checker).respond_with(responder)`. Generics select the implementation instead of class-name strings in config. Constructors can carry application-specific options or services. There are no package models or queued jobs to override.
+1. Implement `SpamProtection` to replace the checker and `SpamResponder` to replace the response. Pass application-owned instances to `ProtectAgainstSpam::new(checker).respond_with(responder)`. Constructors can carry application-specific options or services. Cloning middleware shares the checker; it does not require the checker to implement `Clone`.
 
 ```rust
 use laravel::http::{Next, Request, Response};
@@ -126,11 +138,16 @@ impl SpamResponder for CustomResponder {
 }
 ```
 
-A responder receives the request and `Next`; it may deliberately continue the pipeline. Every failed middleware check first awaits native `laravel::event::dispatch(SpamDetectedEvent { ... })`. Register listeners with the application's `with_events` callback. Listener errors propagate rather than being swallowed. The event contains `method`, `path`, and typed `reason`, not the body, query string, encryption key, or token. Direct `Honeypot::check` calls and the validation rule do not dispatch middleware events.
+2. Register listeners with the application's `with_events` callback:
+
+- A responder receives the request and `Next`; it may deliberately continue the pipeline.
+- Every failed middleware check first awaits `laravel::event::dispatch(SpamDetectedEvent { ... })`. Listener errors propagate.
+- The event contains `method`, `path`, and typed `reason`, not the body, query string, encryption key, or token.
+- Direct `Honeypot::check` calls and the validation rule do not dispatch middleware events.
 
 ## Inertia forms
 
-Enable this package's `inertia` feature alongside your application's native Inertia middleware. Pass the serializable fields as a page prop:
+1. Enable this package's `inertia` feature alongside your application's native Inertia middleware. Pass the serializable fields as a page prop:
 
 ```rust
 # #[cfg(feature = "inertia")]
@@ -144,4 +161,6 @@ let page = inertia::render("Contact", props! {
 # }
 ```
 
-In the client form, initialize the key named by `honeypot.name_field` to `""` and the key named by `honeypot.timing_field` to `honeypot.token`. Submit those values with the normal JSON form data to a POST route using the same protection settings. Use `RejectSpam` or an application responder if the frontend needs an explicit failure status. Do not regenerate the token during submission. The integration test exercises an actual Inertia page response and JSON submission, including too-fast and filled-trap rejections.
+2. Initialize the client form key named by `honeypot.name_field` to `""` and the key named by `honeypot.timing_field` to `honeypot.token`.
+3. Submit those values with the normal JSON form data to a POST route using the same protection settings. Do not regenerate the token during submission.
+4. Use `RejectSpam` or an application responder if the frontend needs an explicit failure status.

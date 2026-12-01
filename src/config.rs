@@ -4,6 +4,10 @@ use laravel::config::Env;
 
 /// Per-form settings, suitable for a native typed application config section.
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent configuration switches"
+)]
 pub struct Config {
     /// Whether rendering and checking are enabled. Defaults to true.
     pub enabled: bool,
@@ -63,12 +67,10 @@ impl Config {
                 .unwrap_or(defaults.check_timing),
             minimum_age: env
                 .get("HONEYPOT_SECONDS")
-                .map(Duration::from_secs)
-                .unwrap_or(defaults.minimum_age),
+                .map_or(defaults.minimum_age, Duration::from_secs),
             maximum_age: env
                 .get("HONEYPOT_MAX_SECONDS")
-                .map(Duration::from_secs)
-                .unwrap_or(defaults.maximum_age),
+                .map_or(defaults.maximum_age, Duration::from_secs),
             scope: env.get("HONEYPOT_SCOPE").unwrap_or(defaults.scope),
         }
     }
@@ -87,10 +89,12 @@ impl Config {
             || self.name_field == self.timing_field
             || self
                 .timing_field
-                .starts_with(&format!("{}_", self.name_field))
+                .strip_prefix(&self.name_field)
+                .is_some_and(|suffix| suffix.starts_with('_'))
             || self
                 .name_field
-                .starts_with(&format!("{}_", self.timing_field))
+                .strip_prefix(&self.timing_field)
+                .is_some_and(|suffix| suffix.starts_with('_'))
         {
             return Err(ConfigError::FieldNames);
         }

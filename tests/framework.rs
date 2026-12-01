@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use laravel::config::Env;
+use laravel::container::Inject;
 use laravel::crypt::{Cipher, Encrypter};
 use laravel::http::client::Attachment;
 use laravel::http::{Json, Next, Request, Response};
@@ -11,8 +12,8 @@ use laravel::validation::{InputObject, InputValue};
 use laravel::{Application, event};
 use serde_json::json;
 use spatie_honeypot::{
-    Config, Honeypot, ProtectAgainstSpam, RejectSpam, Spam, SpamDetectedEvent, SpamProtection,
-    SpamResponder,
+    Config, ConfigError, Honeypot, ProtectAgainstSpam, RejectSpam, Spam, SpamDetectedEvent,
+    SpamProtection, SpamResponder, service_provider,
 };
 
 struct CustomProtection;
@@ -95,25 +96,28 @@ fn create() -> Application {
                     .middleware(
                         ProtectAgainstSpam::new(CustomProtection).respond_with(CustomResponder),
                     );
+                let protection = ProtectAgainstSpam::new(CustomProtection);
                 route
                     .get("/methods", || async { "handler ran" })
-                    .middleware(ProtectAgainstSpam::new(CustomProtection));
+                    .middleware(protection.clone());
                 route
                     .put("/methods", || async { "handler ran" })
-                    .middleware(ProtectAgainstSpam::new(CustomProtection));
+                    .middleware(protection.clone());
                 route
                     .patch("/methods", || async { "handler ran" })
-                    .middleware(ProtectAgainstSpam::new(CustomProtection));
+                    .middleware(protection.clone());
                 route
                     .delete("/methods", || async { "handler ran" })
-                    .middleware(ProtectAgainstSpam::new(CustomProtection));
+                    .middleware(protection);
             });
         })
         .create()
 }
 
 #[laravel::test(app = create)]
-async fn php_blank_response_and_native_spam_event(app: Application) {
+async fn spam_returns_a_blank_page_and_dispatches_its_reason_without_query_secrets(
+    app: Application,
+) {
     let events = event::fake();
     let response = app
         .post("/default?password=not-for-events")
@@ -128,7 +132,7 @@ async fn php_blank_response_and_native_spam_event(app: Application) {
 }
 
 #[laravel::test(app = create)]
-async fn php_optional_forms_and_disabled_timestamp_check(app: Application) {
+async fn optional_forms_and_disabled_timestamp_checks_accept_valid_submissions(app: Application) {
     let events = event::fake();
     app.post("/optional")
         .form([] as [(&str, &str); 0])
@@ -154,7 +158,7 @@ async fn php_optional_forms_and_disabled_timestamp_check(app: Application) {
 }
 
 #[laravel::test(app = create)]
-async fn php_custom_policy_and_responder_can_continue_the_pipeline(app: Application) {
+async fn custom_policy_and_responder_can_continue_the_pipeline(app: Application) {
     let events = event::fake();
     let response = app.post("/custom").form([("secret", "wrong")]).await;
     response
@@ -168,7 +172,9 @@ async fn php_custom_policy_and_responder_can_continue_the_pipeline(app: Applicat
 }
 
 #[laravel::test(app = create)]
-async fn php_only_post_is_protected(app: Application) {
+async fn non_post_requests_pass_through_cloned_middleware_with_a_non_clone_policy(
+    app: Application,
+) {
     let events = event::fake();
     app.get("/methods?my_name=bot")
         .await
@@ -250,6 +256,25 @@ async fn json_and_multipart_use_the_same_fields_and_events(app: Application) {
     optional.assert_ok();
     assert_eq!(optional.text(), "");
     events.assert_dispatched_times::<SpamDetectedEvent>(9);
+}
+
+#[laravel::test(app = create)]
+async fn invalid_and_unsupported_bodies_return_native_errors_without_spam_events(app: Application) {
+    let events = event::fake();
+
+    app.post("/strict")
+        .header("content-type", "application/json")
+        .body("{invalid json")
+        .await
+        .assert_status(400);
+    app.post("/strict")
+        .header("content-type", "text/plain")
+        .header("accept", "application/json")
+        .body("not a form")
+        .await
+        .assert_status(415);
+
+    events.assert_not_dispatched::<SpamDetectedEvent>();
 }
 
 #[laravel::test]
@@ -338,19 +363,20 @@ async fn typed_config_controls_generated_fields_and_route_protection() {
             ("HONEYPOT_SECONDS", "0"),
             ("HONEYPOT_RANDOMIZE", "false"),
         ]))
-        .with_config(|config, env| {
+        .with_providers(|providers| {
+            providers.add(service_provider());
+        })
+        .with_config(|config, _| {
             config.app.key = Some(Encrypter::generate_key(Cipher::Aes256Cbc));
-            config.set(Config::from_env(env));
+            config.section_mut::<Config>().name_field = "inquiry_name".into();
         })
         .with_routing(|routing, config| {
             let honeypot = Honeypot::new(Encrypter::from_config(&config.app).unwrap())
                 .configure(config.section::<Config>().clone())
                 .unwrap();
             routing.web(move |route| {
-                let fields = honeypot.clone();
-                route.get("/fields", move || {
-                    let honeypot = fields.clone();
-                    async move { Ok::<_, laravel::Error>(Json(honeypot.fields()?)) }
+                route.get("/fields", async |honeypot: Inject<Honeypot>| {
+                    Ok::<_, laravel::Error>(Json(honeypot.fields()?))
                 });
                 route
                     .post("/contact", || async { "sent" })
@@ -359,17 +385,64 @@ async fn typed_config_controls_generated_fields_and_route_protection() {
         })
         .create();
     let fields = app.get("/fields").await.json();
-    assert_eq!(fields["name_field"], "contact_name");
+    assert_eq!(fields["name_field"], "inquiry_name");
     assert_eq!(fields["timing_field"], "contact_time");
     let token = fields["token"].as_str().unwrap();
     app.post("/contact")
-        .json(json!({"contact_name": "", "contact_time": token}))
+        .json(json!({"inquiry_name": "", "contact_time": token}))
         .await
         .assert_see("sent");
     app.post("/contact")
         .json(json!({"my_name": "", "valid_from": token}))
         .await
         .assert_status(422);
+}
+
+#[laravel::test]
+async fn resolving_invalid_package_settings_preserves_the_typed_error() {
+    let app = Application::configure()
+        .replace_env(Env::default())
+        .with_providers(|providers| {
+            providers.add(service_provider());
+        })
+        .with_config(|config, _| {
+            config.app.key = Some(Encrypter::generate_key(Cipher::Aes256Cbc));
+            config.section_mut::<Config>().maximum_age = Duration::ZERO;
+        })
+        .create();
+
+    let error = app
+        .scope(async || laravel::resolve::<Honeypot>().await)
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        error.downcast_ref::<ConfigError>(),
+        Some(&ConfigError::Ages)
+    );
+}
+
+#[laravel::test]
+async fn applications_can_replace_the_package_service_without_an_application_key() {
+    let app = Application::configure()
+        .replace_env(Env::default())
+        .with_providers(|providers| {
+            providers.add(service_provider());
+        })
+        .with_services(|services| {
+            let honeypot = Honeypot::new(Encrypter::new([7; 32], Cipher::Aes256Cbc).unwrap())
+                .configure(Config {
+                    enabled: false,
+                    ..Config::default()
+                })
+                .unwrap();
+            services.instance(honeypot);
+        })
+        .create();
+
+    let honeypot = app.resolve::<Honeypot>().await;
+
+    assert!(!honeypot.fields().unwrap().enabled);
 }
 
 #[cfg(feature = "inertia")]

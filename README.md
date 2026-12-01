@@ -15,14 +15,18 @@ We highly appreciate you sending us a postcard from your hometown, mentioning wh
 
 ## Installation
 
-Use a path dependency from a neighboring application, or a Git dependency pinned to a reviewed revision:
+1. Use a path dependency from a neighboring application, or a Git dependency pinned to a reviewed revision:
 
 ```toml
 [dependencies]
 spatie-laravel-honeypot = { path = "../laravel-honeypot-rust" }
 ```
 
+2. Register `spatie_honeypot::service_provider()` in `Application::configure().with_providers(...)` to load environment-backed configuration and bind an injectable `Honeypot`. Per-form setup also works without the provider. See [application setup](docs/installation-and-setup.md).
+
 ## Usage
+
+1. Configure protection for a form and register its middleware and template helper:
 
 ```rust
 # use laravel::{Application, crypt::{Cipher, Encrypter}, http::Request};
@@ -57,7 +61,7 @@ let app = Application::configure()
 
 Construct `encrypter` from the application's key configuration with `Encrypter::from_config(&config.app)?`. Never generate a new application key per request. Use the same key configuration and honeypot settings for rendering and checking. The generated key on hidden doctest lines is only a disposable example fixture.
 
-In your MiniJinja form:
+2. Render the fields inside your `MiniJinja` form:
 
 ```html
 <form method="post" action="/register">
@@ -69,13 +73,17 @@ In your MiniJinja form:
 
 Keep CSRF enabled. Middleware accepts URL-encoded, multipart, and JSON POST bodies, including Inertia submissions. Other POST content types receive 415. Other HTTP methods pass through unchanged.
 
-Both protection fields are required by default. The empty field gets a fresh randomized name. A token is accepted from exactly one second through exactly two hours after rendering. Spam dispatches a native `SpamDetectedEvent` and returns a blank successful page, matching the PHP responder. Use `.respond_with(RejectSpam)` for the previous generic 422 response, or implement `SpamResponder` yourself. Neither built-in responder flashes input.
+3. Submit both protection fields with the rest of the form:
+
+- Both protection fields are required by default. The empty field gets a fresh randomized name.
+- A token is accepted from exactly one second through exactly two hours after rendering.
+- Spam dispatches a native `SpamDetectedEvent` and returns a blank successful page. Use `.respond_with(RejectSpam)` for a generic 422 response, or implement `SpamResponder` yourself. Neither built-in responder flashes input.
 
 - [Configuration and environment settings](docs/usage.md#configuration-from-the-environment)
 - [Custom checkers, responders, and events](docs/usage.md#custom-checkers-responders-and-events)
 - [Inertia forms](docs/usage.md#inertia-forms)
 
-Setup stays explicit and per-form, with no global provider or package-tools dependency. Applications own encryption, form scopes, and middleware placement.
+The optional package-tools service provider configures a shared default instance. Applications still own encryption, form scopes, middleware placement, and template helper registration.
 
 Tokens are stateless and reusable within their lifetime. This is spam resistance, not authentication, replay prevention, or rate limiting. Do not cache pages containing these fields beyond the acceptance window.
 

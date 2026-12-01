@@ -1,4 +1,4 @@
-use laravel::crypt::Encrypter;
+use laravel::crypt::{EncryptError, Encrypter};
 use laravel::validation::{Field, InputObject, InputValue, RuleError, ValidationRule};
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +28,9 @@ pub enum Spam {
 /// Application-replaceable spam checking policy, selected through the middleware's type.
 pub trait SpamProtection: Send + Sync + 'static {
     /// Check submitted fields. Return a reason to dispatch the spam event and responder.
+    ///
+    /// # Errors
+    /// Returns the [`Spam`] reason when a submission is rejected.
     fn check(&self, input: &InputObject) -> Result<(), Spam>;
 
     /// Whether middleware should read and check POST bodies.
@@ -38,6 +41,7 @@ pub trait SpamProtection: Send + Sync + 'static {
 
 /// Generates fields and checks submissions using native encryption and the application's clock.
 #[derive(Debug, Clone)]
+#[must_use]
 pub struct Honeypot {
     encrypter: Encrypter,
     config: Config,
@@ -55,7 +59,6 @@ struct Token {
 
 impl Honeypot {
     /// Creates protection with required fields and a one-second to two-hour acceptance window.
-    #[must_use]
     pub fn new(encrypter: Encrypter) -> Self {
         Self {
             encrypter,
@@ -64,6 +67,9 @@ impl Honeypot {
     }
 
     /// Replaces settings, rejecting invalid names, ages, and scopes before serving requests.
+    ///
+    /// # Errors
+    /// Returns [`ConfigError`] for invalid field names, time windows, or scopes.
     pub fn configure(mut self, config: Config) -> Result<Self, ConfigError> {
         config.validate()?;
         self.config = config;
@@ -71,7 +77,13 @@ impl Honeypot {
     }
 
     /// Generates a fresh field pair inside an application scope.
-    pub fn fields(&self) -> laravel::Result<Fields> {
+    ///
+    /// # Errors
+    /// Returns [`EncryptError`] if the timing token cannot be generated.
+    ///
+    /// # Panics
+    /// Requires an active application scope when protection is enabled.
+    pub fn fields(&self) -> Result<Fields, EncryptError> {
         let mut fields = Fields {
             enabled: self.config.enabled,
             name_field: self.config.name_field.clone(),
@@ -103,6 +115,12 @@ impl Honeypot {
     }
 
     /// Checks an input tree without modifying it. Use middleware to preserve raw whitespace.
+    ///
+    /// # Errors
+    /// Returns the [`Spam`] reason for invalid fields, tokens, or submission age.
+    ///
+    /// # Panics
+    /// Timing checks require an active application scope.
     pub fn check(&self, input: &InputObject) -> Result<(), Spam> {
         if !self.config.enabled {
             return Ok(());
@@ -147,10 +165,11 @@ impl Honeypot {
             return Err(Spam::Token);
         }
         let age = laravel::now().timestamp().as_nanosecond() - token.issued_at.as_nanosecond();
-        if age < self.config.minimum_age.as_nanos() as i128 {
+        let age = u128::try_from(age).map_err(|_| Spam::TooFast)?;
+        if age < self.config.minimum_age.as_nanos() {
             return Err(Spam::TooFast);
         }
-        if age > self.config.maximum_age.as_nanos() as i128 {
+        if age > self.config.maximum_age.as_nanos() {
             return Err(Spam::Expired);
         }
         Ok(())

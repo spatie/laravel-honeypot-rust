@@ -1,4 +1,4 @@
-//! Real framework routing, MiniJinja, sessions, CSRF, form parsing, and spam protection.
+//! Real framework routing, `MiniJinja`, sessions, CSRF, form parsing, and spam protection.
 
 use std::sync::{
     Arc,
@@ -12,7 +12,7 @@ use laravel::crypt::{Cipher, Encrypter};
 use laravel::http::{Json, Request};
 use laravel::testing::{MakesHttpRequests, TestResponse};
 use laravel::time::{SignedDuration, Timestamp};
-use laravel::validation::{Rule, Validate};
+use laravel::validation::{InputValue, Rule, Validate};
 use scraper::{Html, Selector};
 use serde::Deserialize;
 use serde_json::json;
@@ -195,6 +195,30 @@ async fn real_forms_enforce_both_exact_timing_boundaries() {
 }
 
 #[laravel::test]
+async fn clock_rollback_is_too_fast_even_with_no_minimum_age() {
+    let (app, honeypot, _) = app(Config {
+        minimum_age: Duration::ZERO,
+        ..Config::default()
+    });
+    let fields = app.scope(async || honeypot.fields().unwrap()).await;
+    app.travel_to(
+        origin()
+            .checked_add(SignedDuration::from_nanos(-1_000_000_000))
+            .unwrap(),
+    );
+    let input = [
+        (fields.name_field, InputValue::String(String::new())),
+        (fields.timing_field, InputValue::String(fields.token)),
+    ]
+    .into_iter()
+    .collect();
+
+    let result = app.scope(async || honeypot.check(&input)).await;
+
+    assert_eq!(result, Err(spatie_honeypot::Spam::TooFast));
+}
+
+#[laravel::test]
 async fn filled_values_are_rejected_before_framework_trimming() {
     let (app, _, hits) = app(Config::default());
     let page = app.get("/register").await;
@@ -256,7 +280,7 @@ async fn missing_extra_nested_duplicate_and_modified_fields_fail_closed() {
         let mut fields = original.clone();
         match case {
             "no fields" => {
-                fields.retain(|(name, _)| !name.starts_with("my_name_") && name != "valid_from")
+                fields.retain(|(name, _)| !name.starts_with("my_name_") && name != "valid_from");
             }
             "no trap" => {
                 fields.remove(trap);
@@ -274,14 +298,12 @@ async fn missing_extra_nested_duplicate_and_modified_fields_fail_closed() {
             "duplicate timing" => fields.push(fields[timing].clone()),
             "modified token" => {
                 let index = fields[timing].1.len() / 2;
-                let replacement = if &fields[timing].1[index..index + 1] == "A" {
+                let replacement = if &fields[timing].1[index..=index] == "A" {
                     "B"
                 } else {
                     "A"
                 };
-                fields[timing]
-                    .1
-                    .replace_range(index..index + 1, replacement);
+                fields[timing].1.replace_range(index..=index, replacement);
             }
             "renamed trap" => fields[trap].0 = "my_name_other".into(),
             "array timing" => fields[timing].0.push_str("[]"),
