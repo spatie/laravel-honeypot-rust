@@ -48,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ['0.1.0', '0.1.5']
+        version: ['0.1.0', latest]
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -57,8 +57,14 @@ jobs:
           key: laravel-${{ matrix.version }}
       - if: matrix.version == '0.1.0'
         run: cargo update -p spatie-laravel-package-tools --precise 0.1.0
-      - run: cargo update -p laravel-rust --precise ${{ matrix.version }}
-      - run: cargo test --locked --test framework --all-features
+      - if: matrix.version != 'latest'
+        run: cargo update -p laravel-rust --precise ${{ matrix.version }}
+      - if: matrix.version == 'latest'
+        run: |
+          cargo update -p spatie-laravel-package-tools
+          cargo update -p laravel-rust
+      - run: cargo test --locked --all-targets --all-features
+      - run: cargo test --locked --doc --all-features
 
   msrv:
     name: MSRV / 1.99.0

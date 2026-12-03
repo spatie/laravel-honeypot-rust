@@ -11,7 +11,7 @@ use laravel::crypt::{Cipher, Encrypter};
 use laravel::http::{Json, Request};
 use laravel::testing::{MakesHttpRequests, TestResponse};
 use laravel::time::{SignedDuration, Timestamp};
-use laravel::validation::{InputValue, Rule, Rules, Validate, ValidatesRequest};
+use laravel::validation::{Field, InputValue, RuleError, Validate, ValidationRule};
 use scraper::{Html, Selector};
 use serde::Deserialize;
 use serde_json::json;
@@ -29,6 +29,7 @@ struct Registration {
 }
 
 #[derive(Deserialize, Validate)]
+#[validate(anyone)]
 struct ProtectedRegistration {
     #[validate(required)]
     name: String,
@@ -36,16 +37,20 @@ struct ProtectedRegistration {
     email: String,
     #[validate(required, confirmed)]
     password: String,
+    #[validate(RegistrationHoneypot)]
+    valid_from: Option<serde_json::Value>,
 }
 
-impl ValidatesRequest for ProtectedRegistration {
-    async fn authorize(_request: &Request) -> laravel::Result<bool> {
-        Ok(true)
+struct RegistrationHoneypot;
+
+impl ValidationRule for RegistrationHoneypot {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let honeypot = field.request("honeypot")?.extension::<Honeypot>().unwrap();
+        honeypot.validate(field).await
     }
 
-    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        let honeypot = request.extension::<Honeypot>().unwrap().clone();
-        Ok(rules.field("valid_from", [Rule::custom(honeypot)]))
+    fn implicit(&self) -> bool {
+        true
     }
 }
 
@@ -87,11 +92,16 @@ fn app(config: Config) -> (Application, Honeypot, Arc<AtomicUsize>) {
                     let honeypot = for_rules.clone();
                     async move {
                         request.extensions_mut().insert(honeypot);
-                        let registration = request.validate::<ProtectedRegistration>().await?;
+                        let ProtectedRegistration {
+                            name,
+                            email,
+                            password,
+                            valid_from: _valid_from,
+                        } = request.validate::<ProtectedRegistration>().await?;
                         Ok::<_, laravel::Error>(Json(json!({
-                            "validated": registration.name,
-                            "email": registration.email,
-                            "password_length": registration.password.len(),
+                            "validated": name,
+                            "email": email,
+                            "password_length": password.len(),
                         })))
                     }
                 });
