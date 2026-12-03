@@ -12,8 +12,8 @@ use laravel::validation::{InputObject, InputValue};
 use laravel::{Application, event};
 use serde_json::json;
 use spatie_honeypot::{
-    Config, ConfigError, Honeypot, ProtectAgainstSpam, RejectSpam, Spam, SpamDetectedEvent,
-    SpamProtection, SpamResponder, service_provider,
+    Config, ConfigError, Honeypot, ProtectAgainstSpam, RedirectBackResponder, RejectSpam, Spam,
+    SpamDetectedEvent, SpamProtection, SpamResponder, service_provider,
 };
 
 struct CustomProtection;
@@ -31,11 +31,17 @@ impl SpamProtection for CustomProtection {
 struct CustomResponder;
 
 impl SpamResponder for CustomResponder {
-    async fn respond(&self, request: Request, next: Next) -> laravel::Result<Response> {
+    async fn respond(
+        &self,
+        request: Request,
+        next: Next,
+        reason: Spam,
+    ) -> laravel::Result<Response> {
         Ok(next
             .run(request)
             .await
-            .with_header("x-spam-responder", "custom"))
+            .with_header("x-spam-responder", "custom")
+            .with_header("x-spam-reason", reason.to_string()))
     }
 }
 
@@ -78,6 +84,14 @@ fn create() -> Application {
                 route
                     .post("/default", || async { "handler ran" })
                     .middleware(ProtectAgainstSpam::new(honeypot.clone()));
+                route.post("/back", || async { "handler ran" }).middleware(
+                    ProtectAgainstSpam::new(honeypot.clone()).respond_with(RedirectBackResponder),
+                );
+                route
+                    .post("/reasons", || async { "handler ran" })
+                    .middleware(
+                        ProtectAgainstSpam::new(honeypot.clone()).respond_with(CustomResponder),
+                    );
                 route
                     .post("/strict", || async { "handler ran" })
                     .middleware(ProtectAgainstSpam::new(honeypot).respond_with(RejectSpam));
@@ -159,12 +173,96 @@ async fn custom_policy_and_responder_can_continue_the_pipeline(app: Application)
     let response = app.post("/custom").form([("secret", "wrong")]).await;
     response
         .assert_see("handler ran")
-        .assert_header("x-spam-responder", "custom");
+        .assert_header("x-spam-responder", "custom")
+        .assert_header("x-spam-reason", "honeypot field was filled");
     events.assert_dispatched_times::<SpamDetectedEvent>(1);
     let accepted = app.post("/custom").form([("secret", "let me in")]).await;
     accepted.assert_see("handler ran");
     assert!(accepted.header("x-spam-responder").is_none());
     events.assert_dispatched_times::<SpamDetectedEvent>(1);
+    let accepted = app
+        .post("/custom")
+        .attach(
+            "__honeypot",
+            Attachment::from_data(b"unrelated".to_vec(), "file.txt"),
+        )
+        .form([("secret", "let me in")])
+        .await;
+    accepted.assert_see("handler ran");
+    assert!(accepted.header("x-spam-responder").is_none());
+    app.post("/custom")
+        .attach(
+            "avatar",
+            Attachment::from_data(b"avatar".to_vec(), "avatar.txt"),
+        )
+        .form([("secret", "wrong")])
+        .await
+        .assert_header("x-spam-reason", "honeypot field was filled");
+    events.assert_dispatched_times::<SpamDetectedEvent>(2);
+}
+
+#[laravel::test(app = create)]
+async fn custom_responders_receive_each_reason_for_json_and_multipart(app: Application) {
+    let fields = app.get("/fields").await.json();
+    let token = fields["token"].as_str().unwrap();
+    let cases = [
+        (vec![], Spam::Fields),
+        (vec![("my_name", "bot")], Spam::Filled),
+        (
+            vec![("my_name", ""), ("valid_from", "modified")],
+            Spam::Token,
+        ),
+        (vec![("my_name", ""), ("valid_from", token)], Spam::TooFast),
+    ];
+    for (input, reason) in cases {
+        app.post("/reasons")
+            .json(
+                input
+                    .iter()
+                    .map(|(key, value)| ((*key).to_owned(), json!(value)))
+                    .collect::<serde_json::Map<_, _>>(),
+            )
+            .await
+            .assert_header("x-spam-reason", &reason.to_string());
+        app.post("/reasons")
+            .attach(
+                "avatar",
+                Attachment::from_data(b"avatar".to_vec(), "avatar.txt"),
+            )
+            .form(input)
+            .await
+            .assert_header("x-spam-reason", &reason.to_string());
+    }
+    app.travel(Duration::from_secs(7201));
+    app.post("/reasons")
+        .json(json!({"my_name": "", "valid_from": token}))
+        .await
+        .assert_header("x-spam-reason", "form expired");
+    app.post("/reasons")
+        .attach(
+            "avatar",
+            Attachment::from_data(b"avatar".to_vec(), "avatar.txt"),
+        )
+        .form([("my_name", ""), ("valid_from", token)])
+        .await
+        .assert_header("x-spam-reason", "form expired");
+}
+
+#[laravel::test(app = create)]
+async fn redirect_back_returns_303_without_flashing_spam_input_or_errors(app: Application) {
+    app.post("/back")
+        .from("/contact")
+        .form([("my_name", "bot"), ("password", "secret")])
+        .await
+        .assert_status(303)
+        .assert_redirect_to("/contact")
+        .assert_session_missing("_old_input")
+        .assert_session_missing("errors");
+    app.post("/back")
+        .form([("my_name", "bot")])
+        .await
+        .assert_status(303)
+        .assert_redirect_to("/");
 }
 
 #[laravel::test(app = create)]
@@ -465,11 +563,42 @@ mod inertia {
                         }
                     });
                     route
+                        .post("/quiet", || async { "handler must not run" })
+                        .middleware(
+                            ProtectAgainstSpam::new(honeypot.clone())
+                                .respond_with(RedirectBackResponder),
+                        );
+                    route
                         .post("/contact", || async { "sent" })
                         .middleware(ProtectAgainstSpam::new(honeypot).respond_with(RejectSpam));
                 });
             })
             .create()
+    }
+
+    #[laravel::test(app = create)]
+    async fn rejected_inertia_forms_redirect_to_a_fresh_page_without_errors(app: Application) {
+        let page = app.get("/contact").header("x-inertia", "true").await.json();
+        let fields = &page["props"]["honeypot"];
+        let name = fields["name_field"].as_str().unwrap();
+        let token = fields["token"].as_str().unwrap();
+        for trap in ["", "bot"] {
+            app.post("/quiet")
+                .from("/contact")
+                .header("x-inertia", "true")
+                .json(json!({name: trap, "valid_from": token}))
+                .await
+                .assert_status(303)
+                .assert_redirect_to("/contact")
+                .assert_session_missing("errors")
+                .assert_session_missing("_old_input");
+        }
+        let fresh = app.get("/contact").header("x-inertia", "true").await;
+        fresh.assert_ok().assert_header("x-inertia", "true");
+        let fresh_page = fresh.json();
+        assert_eq!(fresh_page["component"], "Contact");
+        assert_eq!(fresh_page["props"]["errors"], json!({}));
+        assert_ne!(fresh_page["props"]["honeypot"]["token"], token);
     }
 
     #[laravel::test(app = create)]

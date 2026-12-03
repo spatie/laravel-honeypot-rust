@@ -12,6 +12,20 @@ Add a honeypot field and an encrypted timing token to a form. Middleware rejects
 
 Register the form helper and spam-protection middleware in your application. Keep CSRF protection enabled.
 
+For Inertia forms, pass `honeypot.fields()?` as a page prop and submit the generated field names and token with the form. Choose a redirect instead of the default empty page:
+
+```rust
+# fn protect(honeypot: spatie_honeypot::Honeypot) {
+use spatie_honeypot::{ProtectAgainstSpam, RedirectBackResponder};
+
+let protection = ProtectAgainstSpam::new(honeypot)
+    .respond_with(RedirectBackResponder);
+# drop(protection);
+# }
+```
+
+Spam receives a 303 redirect back without running the handler or flashing validation errors. Custom `SpamResponder` implementations receive the request, `Next`, and the `Spam` reason, so they can handle expired forms differently from filled traps. See [usage](docs/usage.md) for Inertia setup and custom responders.
+
 ## Support us
 
 [<img src="https://spatie.be/github-ad-image/laravel-honeypot-rust.jpg" width="419px" />](https://spatie.be/github-ad-click/laravel-honeypot-rust)

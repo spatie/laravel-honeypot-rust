@@ -11,7 +11,7 @@ use laravel::crypt::{Cipher, Encrypter};
 use laravel::http::{Json, Request};
 use laravel::testing::{MakesHttpRequests, TestResponse};
 use laravel::time::{SignedDuration, Timestamp};
-use laravel::validation::{InputValue, Rule, Validate};
+use laravel::validation::{InputValue, Rule, Rules, Validate, ValidatesRequest};
 use scraper::{Html, Selector};
 use serde::Deserialize;
 use serde_json::json;
@@ -26,6 +26,27 @@ struct Registration {
     email: String,
     #[validate(required, confirmed)]
     password: String,
+}
+
+#[derive(Deserialize, Validate)]
+struct ProtectedRegistration {
+    #[validate(required)]
+    name: String,
+    #[validate(required, email)]
+    email: String,
+    #[validate(required, confirmed)]
+    password: String,
+}
+
+impl ValidatesRequest for ProtectedRegistration {
+    async fn authorize(_request: &Request) -> laravel::Result<bool> {
+        Ok(true)
+    }
+
+    async fn rules(&self, request: &Request, rules: Rules) -> laravel::Result<Rules> {
+        let honeypot = request.extension::<Honeypot>().unwrap().clone();
+        Ok(rules.field("valid_from", [Rule::custom(honeypot)]))
+    }
 }
 
 fn app(config: Config) -> (Application, Honeypot, Arc<AtomicUsize>) {
@@ -62,11 +83,16 @@ fn app(config: Config) -> (Application, Honeypot, Arc<AtomicUsize>) {
                         })))
                     }
                 }).middleware(ProtectAgainstSpam::new(for_routes.clone()).respond_with(RejectSpam));
-                route.post("/rule", move |request: Request| {
+                route.post("/rule", move |mut request: Request| {
                     let honeypot = for_rules.clone();
                     async move {
-                        request.validate_with::<Registration>(|rules| rules.field("valid_from", [Rule::custom(honeypot)])).await?;
-                        Ok::<_, laravel::Error>("validated")
+                        request.extensions_mut().insert(honeypot);
+                        let registration = request.validate::<ProtectedRegistration>().await?;
+                        Ok::<_, laravel::Error>(Json(json!({
+                            "validated": registration.name,
+                            "email": registration.email,
+                            "password_length": registration.password.len(),
+                        })))
                     }
                 });
                 route.post("/raw", |body: laravel::axum::body::Bytes| async move { body })

@@ -12,7 +12,7 @@ pub use config::{Config, ConfigError};
 pub use honeypot::{Honeypot, Spam, SpamProtection};
 pub use middleware::{ProtectAgainstSpam, SpamDetectedEvent};
 pub use provider::service_provider;
-pub use responder::{BlankPageResponder, RejectSpam, SpamResponder};
+pub use responder::{BlankPageResponder, RedirectBackResponder, RejectSpam, SpamResponder};
 pub use views::Fields;
 
 #[cfg(doctest)]

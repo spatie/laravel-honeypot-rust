@@ -45,7 +45,8 @@ cargo audit
 - Registration tests cover raw-body preservation, whitespace traps, missing/extra/nested/duplicate fields, modified/expired tokens, wrong keys and scopes, previous-key decryption, validation rules, and CSRF. DOM assertions check hidden inputs, tab exclusion, fresh names, and escaping.
 - `tests/framework.rs` uses the native HTTP client and event fakes. It covers blank responses, optional fields, disabled timing, non-POST methods, custom checkers/responders, JSON/multipart bodies, uploaded-file traps, and typed environment settings.
 - Provider tests check injectable fields against route middleware, final application overrides, typed configuration errors, and replacement services. Middleware can be cloned without cloning the checker.
-- With all features enabled, tests round-trip serialized fields through an Inertia page and JSON POST. Also run `cargo test --locked --all-targets --no-default-features` to check an application without Inertia.
+- Responder tests check all five rejection reasons for JSON and multipart bodies, custom responders continuing the pipeline, and 303 redirects without flashed spam input or errors.
+- With all features enabled, tests round-trip serialized fields through an Inertia page and JSON POST, then follow rejected forms back to a fresh Inertia page without validation errors. Also run `cargo test --locked --all-targets --no-default-features` to check an application without Inertia.
 
 Print the registration HTTP outcomes with:
 

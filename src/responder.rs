@@ -1,6 +1,8 @@
 use std::future::Future;
 
-use laravel::http::{Next, Request, Response};
+use laravel::http::{IntoResponse, Next, Redirect, Request, Response};
+
+use crate::Spam;
 
 pub(crate) const REJECTION: &str =
     "This form could not be accepted. Reload the page and try again.";
@@ -15,6 +17,7 @@ pub trait SpamResponder: Send + Sync + 'static {
         &self,
         request: Request,
         next: Next,
+        reason: Spam,
     ) -> impl Future<Output = laravel::Result<Response>> + Send;
 }
 
@@ -23,8 +26,28 @@ pub trait SpamResponder: Send + Sync + 'static {
 pub struct BlankPageResponder;
 
 impl SpamResponder for BlankPageResponder {
-    async fn respond(&self, _request: Request, _next: Next) -> laravel::Result<Response> {
+    async fn respond(
+        &self,
+        _request: Request,
+        _next: Next,
+        _reason: Spam,
+    ) -> laravel::Result<Response> {
         Ok(Response::new(""))
+    }
+}
+
+/// Redirects back with 303 so browsers and Inertia follow with GET, without flashing input or errors.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RedirectBackResponder;
+
+impl SpamResponder for RedirectBackResponder {
+    async fn respond(
+        &self,
+        _request: Request,
+        _next: Next,
+        _reason: Spam,
+    ) -> laravel::Result<Response> {
+        Ok(Redirect::back().status(303).into_response())
     }
 }
 
@@ -33,7 +56,12 @@ impl SpamResponder for BlankPageResponder {
 pub struct RejectSpam;
 
 impl SpamResponder for RejectSpam {
-    async fn respond(&self, _request: Request, _next: Next) -> laravel::Result<Response> {
+    async fn respond(
+        &self,
+        _request: Request,
+        _next: Next,
+        _reason: Spam,
+    ) -> laravel::Result<Response> {
         Ok(Response::new(REJECTION).with_status(422))
     }
 }
