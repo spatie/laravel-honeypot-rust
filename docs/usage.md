@@ -88,26 +88,31 @@ let settings = app.config().section::<Config>().clone();
 
 ## Use the validation rule
 
-1. On Laravel Rust 0.1.1 and newer, attach `Honeypot` as an implicit `ValidationRule` in `ValidatesRequest::rules`. Register the [service provider](installation-and-setup.md) so the rule can resolve your configured protection:
+1. Attach a declared `ValidationRule` that resolves your configured `Honeypot`. Register the [service provider](installation-and-setup.md) so the rule can resolve your configured protection:
 
 ```rust
-use laravel::{http::Request, validation::{Rule, Rules, Validate, ValidatesRequest}};
+use laravel::{http::Request, validation::{Field, RuleError, Validate, ValidationRule}};
 use spatie_honeypot::Honeypot;
 
 #[derive(serde::Deserialize, Validate)]
+#[validate(anyone)]
 struct Registration {
     #[validate(required)]
     name: String,
+    #[validate(HoneypotRule)]
+    valid_from: Option<serde_json::Value>,
 }
 
-impl ValidatesRequest for Registration {
-    async fn authorize(_request: &Request) -> laravel::Result<bool> {
-        Ok(true)
+struct HoneypotRule;
+
+impl ValidationRule for HoneypotRule {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let honeypot = laravel::resolve::<Honeypot>().await?;
+        honeypot.validate(field).await
     }
 
-    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
-        let honeypot = laravel::resolve::<Honeypot>().await?;
-        Ok(rules.field("valid_from", [Rule::custom((*honeypot).clone())]))
+    fn implicit(&self) -> bool {
+        true
     }
 }
 
