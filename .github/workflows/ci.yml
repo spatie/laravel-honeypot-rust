@@ -41,6 +41,25 @@ jobs:
       # Git-only dependencies cannot be normalized into a crates.io archive.
       - run: cargo package --locked --list --allow-dirty
 
+  laravel:
+    name: Laravel / ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['0.1.0', '0.1.5']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: laravel-${{ matrix.version }}
+      - if: matrix.version == '0.1.0'
+        run: cargo update -p spatie-laravel-package-tools --precise 0.1.0
+      - run: cargo update -p laravel-rust --precise ${{ matrix.version }}
+      - run: cargo test --locked --test framework --all-features
+
   msrv:
     name: MSRV / 1.99.0
     runs-on: ubuntu-latest

@@ -88,18 +88,31 @@ let settings = app.config().section::<Config>().clone();
 
 ## Use the validation rule
 
-1. Attach `Honeypot` as an implicit `ValidationRule` to your configured timing field:
+1. On Laravel Rust 0.1.1 and newer, attach `Honeypot` as an implicit `ValidationRule` in `ValidatesRequest::rules`. Register the [service provider](installation-and-setup.md) so the rule can resolve your configured protection:
 
 ```rust
-# use laravel::{http::Request, validation::{Rule, Validate}};
-# use spatie_honeypot::Honeypot;
-# #[derive(serde::Deserialize, Validate)]
-# #[validate(anyone)]
-# struct Registration { name: String }
-async fn register(request: Request, honeypot: Honeypot) -> laravel::Result<String> {
-    let form = request.validate_with::<Registration>(|rules| {
-        rules.field("valid_from", [Rule::custom(honeypot)])
-    }).await?;
+use laravel::{http::Request, validation::{Rule, Rules, Validate, ValidatesRequest}};
+use spatie_honeypot::Honeypot;
+
+#[derive(serde::Deserialize, Validate)]
+struct Registration {
+    #[validate(required)]
+    name: String,
+}
+
+impl ValidatesRequest for Registration {
+    async fn authorize(_request: &Request) -> laravel::Result<bool> {
+        Ok(true)
+    }
+
+    async fn rules(&self, _request: &Request, rules: Rules) -> laravel::Result<Rules> {
+        let honeypot = laravel::resolve::<Honeypot>().await?;
+        Ok(rules.field("valid_from", [Rule::custom((*honeypot).clone())]))
+    }
+}
+
+async fn register(request: Request) -> laravel::Result<String> {
+    let form = request.validate::<Registration>().await?;
 
     Ok(format!("Received {}", form.name))
 }
@@ -114,7 +127,8 @@ async fn register(request: Request, honeypot: Honeypot) -> laravel::Result<Strin
 ## Handle rejected forms
 
 - The default `BlankPageResponder` returns an empty 200 response without running the handler.
-- Add `.respond_with(spatie_honeypot::RejectSpam)` for 422 with `This form could not be accepted. Reload the page and try again.` Neither built-in responder flashes input or reveals the rejection reason.
+- Add `.respond_with(spatie_honeypot::RedirectBackResponder)` to redirect back with 303 without running the handler. Laravel chooses the previous URL using its normal redirect-back behavior, falling back to `/`. The browser follows with GET, even when spam protection runs before the Inertia middleware.
+- Add `.respond_with(spatie_honeypot::RejectSpam)` for 422 with `This form could not be accepted. Reload the page and try again.` Built-in responders do not flash input or reveal the rejection reason.
 - Body parsing failures may return 400 or 413; unsupported POST content types return 415 through the framework's error handler. Other HTTP methods are not protected.
 
 - `Honeypot::check(&InputObject)` returns a typed `Spam` reason without changing input. Do not log raw requests, timing tokens, or encryption keys to diagnose spam.
@@ -127,20 +141,25 @@ async fn register(request: Request, honeypot: Honeypot) -> laravel::Result<Strin
 
 ```rust
 use laravel::http::{Next, Request, Response};
-use spatie_honeypot::SpamResponder;
+use spatie_honeypot::{RedirectBackResponder, RejectSpam, Spam, SpamResponder};
 
 struct CustomResponder;
 
 impl SpamResponder for CustomResponder {
-    async fn respond(&self, _request: Request, _next: Next) -> laravel::Result<Response> {
-        Ok(Response::new("Please reload this form.").with_status(403))
+    async fn respond(&self, request: Request, next: Next, reason: Spam) -> laravel::Result<Response> {
+        if reason == Spam::Expired {
+            return RedirectBackResponder.respond(request, next, reason).await;
+        }
+
+        RejectSpam.respond(request, next, reason).await
     }
 }
 ```
 
 2. Register listeners with the application's `with_events` callback:
 
-- A responder receives the request and `Next`; it may deliberately continue the pipeline.
+- A responder receives the request, `Next`, and the exact `Spam` reason: `Fields`, `Filled`, `Token`, `TooFast`, or `Expired`. It may return any response, delegate to a built-in responder, or deliberately continue the pipeline with `next.run(request).await`.
+- When upgrading from 0.1.1, add `reason: Spam` (or `_reason: Spam` if unused) after `next` in existing `SpamResponder::respond` implementations.
 - Every failed middleware check first awaits `laravel::event::dispatch(SpamDetectedEvent { ... })`. Listener errors propagate.
 - The event contains `method`, `path`, and typed `reason`, not the body, query string, encryption key, or token.
 - Direct `Honeypot::check` calls and the validation rule do not dispatch middleware events.
@@ -163,4 +182,18 @@ let page = inertia::render("Contact", props! {
 
 2. Initialize the client form key named by `honeypot.name_field` to `""` and the key named by `honeypot.timing_field` to `honeypot.token`.
 3. Submit those values with the normal JSON form data to a POST route using the same protection settings. Do not regenerate the token during submission.
-4. Use `RejectSpam` or an application responder if the frontend needs an explicit failure status.
+4. Select `RedirectBackResponder` on the POST route:
+
+```rust
+# fn protect(honeypot: spatie_honeypot::Honeypot) {
+use spatie_honeypot::{ProtectAgainstSpam, RedirectBackResponder};
+
+let protection = ProtectAgainstSpam::new(honeypot)
+    .respond_with(RedirectBackResponder);
+# drop(protection);
+# }
+```
+
+The redirect returns the client to an Inertia page without validation errors, so Inertia treats the submission as successful while the POST handler never runs. Render fresh honeypot fields on that page. The responder also works for multipart forms with uploads and does not need the `inertia` feature itself.
+
+Do not use the default empty 200 or `RejectSpam`'s plain 422 for quiet Inertia success. Inertia expects a page response or redirect and otherwise shows an invalid-response dialog. Keep `BlankPageResponder` for forms that should receive an empty page, or implement `SpamResponder` to choose a different response for each reason. See Laravel's [Inertia redirects](https://laravel.com/rust/docs/0.x/inertia.md#redirects) and [validation](https://laravel.com/rust/docs/0.x/validation.md#adding-rules-from-the-request) guides.

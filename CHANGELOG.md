@@ -4,6 +4,14 @@ All notable changes to `spatie-laravel-honeypot` will be documented in this file
 
 ## Unreleased
 
+## 0.1.2 - 2026-12-03
+
+- Fix multipart spam checks on Laravel Rust 0.1.1 and newer while retaining support for 0.1.0.
+- Pass the typed `Spam` reason to custom responders. Existing implementations must add a `reason: Spam` argument after `next`.
+- Add `RedirectBackResponder` for quiet Inertia rejections with a 303 redirect and no flashed input or validation errors. The default remains `BlankPageResponder`.
+- Update the validation examples to use `ValidatesRequest::rules` and document Inertia and custom responder setup.
+- Test the middleware against Laravel Rust 0.1.0 and 0.1.5 in CI.
+
 ## 0.1.1 - 2026-12-01
 
 - Preserve isolated framework defaults in HTTP, registration and Inertia tests and executable guides with `for_testing` and additive environment overrides. Keep deliberate missing-key probes minimal.

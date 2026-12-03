@@ -61,7 +61,7 @@ impl<P: SpamProtection, R: SpamResponder> Middleware for ProtectAgainstSpam<P, R
             return Ok(next.run(request).await);
         }
         request.load_input().await?;
-        let result = input::check(&request, Arc::clone(&self.protection)).await?;
+        let result = input::check(&mut request, Arc::clone(&self.protection)).await?;
         if let Err(reason) = result {
             laravel::event::dispatch(SpamDetectedEvent {
                 method: request.method().to_string(),
@@ -69,7 +69,7 @@ impl<P: SpamProtection, R: SpamResponder> Middleware for ProtectAgainstSpam<P, R
                 reason,
             })
             .await?;
-            return self.responder.respond(request, next).await;
+            return self.responder.respond(request, next, reason).await;
         }
         Ok(next.run(request).await)
     }

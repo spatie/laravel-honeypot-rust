@@ -3,14 +3,14 @@ use std::sync::Arc;
 
 use laravel::http::Request;
 use laravel::validation::{
-    Field, InputObject, InputValue, Rule, RuleError, Validate, ValidationError, ValidationRule,
+    Field, InputObject, InputValue, RuleError, Validate, ValidationError, ValidationRule,
 };
 use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
 
 use crate::{Spam, SpamProtection};
 
 pub(crate) async fn check<P: SpamProtection>(
-    request: &Request,
+    request: &mut Request,
     protection: Arc<P>,
 ) -> laravel::Result<Result<(), Spam>> {
     let content_type = request
@@ -77,16 +77,31 @@ impl<'de> Deserialize<'de> for JsonInput {
     }
 }
 
-#[derive(serde::Deserialize, Validate)]
+#[derive(Validate)]
 #[validate(anyone)]
-struct MultipartForm {}
+struct MultipartForm {
+    #[validate(MultipartRule)]
+    __honeypot: Option<serde_json::Value>,
+}
 
-struct MultipartRule<P>(Arc<P>);
+impl<'de> Deserialize<'de> for MultipartForm {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        // Only the whole-input rule reads these fields, including any submitted __honeypot value.
+        serde::de::IgnoredAny::deserialize(deserializer)?;
+        Ok(Self { __honeypot: None })
+    }
+}
 
-impl<P: SpamProtection> ValidationRule for MultipartRule<P> {
+struct MultipartRule;
+
+impl ValidationRule for MultipartRule {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let protection = field
+            .request("honeypot")?
+            .extension::<Arc<dyn SpamProtection>>()
+            .ok_or_else(|| laravel::abort_with(500, "Missing honeypot protection."))?;
         // Retain the typed reason for the responder instead of flashing validation input.
-        self.0.check(field.input).map_err(|reason| {
+        protection.check(field.input).map_err(|reason| {
             RuleError::Failed(laravel::Error::new(
                 laravel::axum::http::StatusCode::UNPROCESSABLE_ENTITY,
                 reason,
@@ -100,16 +115,19 @@ impl<P: SpamProtection> ValidationRule for MultipartRule<P> {
 }
 
 async fn check_multipart<P: SpamProtection>(
-    request: &Request,
+    request: &mut Request,
     protection: Arc<P>,
 ) -> laravel::Result<Result<(), Spam>> {
+    // Request-local state keeps custom policies available to declared rules on Laravel 0.1.0+.
+    let protection: Arc<dyn SpamProtection> = protection;
+    let previous = request.extensions_mut().insert(protection);
     // Native validation exposes files as well as text, unlike Request::parse's non-file input.
-    match request
-        .validate_with::<MultipartForm>(|rules| {
-            rules.field("__honeypot", [Rule::custom(MultipartRule(protection))])
-        })
-        .await
-    {
+    let result = request.validate::<MultipartForm>().await;
+    request.extensions_mut().remove::<Arc<dyn SpamProtection>>();
+    if let Some(previous) = previous {
+        request.extensions_mut().insert(previous);
+    }
+    match result {
         Ok(_) => Ok(Ok(())),
         Err(ValidationError::Invalid(_)) => Ok(Err(Spam::Fields)),
         Err(ValidationError::Failed(error)) => match error.downcast_ref::<Spam>() {
