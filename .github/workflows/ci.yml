@@ -55,14 +55,19 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: laravel-${{ matrix.version }}
-      - if: matrix.version == '0.1.0'
-        run: cargo update -p spatie-laravel-package-tools --precise 0.1.0
-      - if: matrix.version != 'latest'
-        run: cargo update -p laravel-rust --precise ${{ matrix.version }}
-      - if: matrix.version == 'latest'
+      - name: Select framework version
+        env:
+          LARAVEL_VERSION: ${{ matrix.version }}
         run: |
-          cargo update -p spatie-laravel-package-tools
-          cargo update -p laravel-rust
+          framework=$(cargo pkgid laravel-rust)
+          if [ "$LARAVEL_VERSION" = latest ]; then
+            cargo update -p spatie-laravel-package-tools
+            latest=$(curl -fsS https://index.crates.io/la/ra/laravel-rust | jq -rs '[.[] | select(.yanked == false) | .vers | select(test("^0[.][0-9]+[.][0-9]+$"))] | max_by(split(".") | map(tonumber))')
+            cargo update -p "$framework" --precise "$latest"
+          else
+            cargo update -p spatie-laravel-package-tools --precise 0.1.0
+            cargo update -p "$framework" --precise "$LARAVEL_VERSION"
+          fi
       - run: cargo test --locked --all-targets --all-features
       - run: cargo test --locked --doc --all-features
 
