@@ -22,7 +22,7 @@ inertia = ["laravel/inertia"]
 [dependencies]
 html-escape = "0.3"
 laravel = { package = "laravel-rust", version = ">=0.1.0, <1.0", default-features = false, features = ["minijinja"] }
-minijinja = "2"
+minijinja = "3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_urlencoded = "0.7"

@@ -1594,7 +1594,7 @@ dependencies = [
  "laravel-rust-workflow",
  "laravel-vite-rust",
  "log",
- "minijinja",
+ "minijinja 2.24.0",
  "percent-encoding",
  "regex",
  "rustls",
@@ -1861,7 +1861,7 @@ dependencies = [
  "laravel-vite-rust",
  "matchit",
  "mime_guess",
- "minijinja",
+ "minijinja 2.24.0",
  "multer",
  "num-bigint 0.5.1",
  "percent-encoding",
@@ -2230,6 +2230,12 @@ dependencies = [
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "minijinja"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "509eeb2603a84eccabb4d75f6ec8ba23b46bbf441aaeb863d6b83a5887fd51e4"
 
 [[package]]
 name = "miniz_oxide"
@@ -3076,7 +3082,7 @@ version = "0.1.2"
 dependencies = [
  "html-escape",
  "laravel-rust",
- "minijinja",
+ "minijinja 3.1.0",
  "scraper",
  "serde",
  "serde_json",
