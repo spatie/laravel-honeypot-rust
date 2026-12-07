@@ -553,6 +553,39 @@ async fn rendering_produces_fresh_hidden_safe_fields_and_respects_disable_switch
 }
 
 #[laravel::test]
+async fn minijinja3_renders_fresh_safe_fields_and_respects_disabled_configuration() {
+    for enabled in [true, false] {
+        let (app, honeypot, _) = app(Config {
+            enabled,
+            ..Config::default()
+        });
+        app.scope(async || {
+            let mut environment = minijinja::Environment::new();
+            environment.set_auto_escape_callback(|_| minijinja::AutoEscape::Html);
+            honeypot.register_minijinja3(&mut environment);
+            let first = environment
+                .render_str("{{ honeypot_fields() }}", ())
+                .unwrap();
+            let second = environment
+                .render_str("{{ honeypot_fields() }}", ())
+                .unwrap();
+            if enabled {
+                let document = Html::parse_fragment(&first);
+                assert_eq!(
+                    document.select(&Selector::parse("input").unwrap()).count(),
+                    2
+                );
+                assert_ne!(first, second);
+            } else {
+                assert_eq!(first, "");
+                assert_eq!(second, "");
+            }
+        })
+        .await;
+    }
+}
+
+#[laravel::test]
 async fn explicit_optional_disabled_and_fixed_name_settings_work() {
     let (disabled, _, _) = app(Config {
         enabled: false,
