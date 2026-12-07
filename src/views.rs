@@ -1,4 +1,5 @@
 use html_escape::encode_double_quoted_attribute as escape;
+use minijinja_compat as minijinja;
 use serde::Serialize;
 
 use crate::Honeypot;
@@ -33,7 +34,7 @@ impl Fields {
 }
 
 impl Honeypot {
-    /// Registers the native `MiniJinja` `honeypot_fields()` function, generating fresh safe HTML.
+    /// Registers `honeypot_fields()` with Laravel's `MiniJinja` 2 environment.
     pub fn register(&self, environment: &mut minijinja::Environment<'static>) {
         let honeypot = self.clone();
         environment.add_function("honeypot_fields", move || {
@@ -43,6 +44,23 @@ impl Honeypot {
                 .map_err(|error| {
                     minijinja::Error::new(
                         minijinja::ErrorKind::InvalidOperation,
+                        "could not generate honeypot fields",
+                    )
+                    .with_source(error)
+                })
+        });
+    }
+
+    /// Registers `honeypot_fields()` with a `MiniJinja` 3 environment.
+    pub fn register_minijinja3(&self, environment: &mut ::minijinja::Environment<'static>) {
+        let honeypot = self.clone();
+        environment.add_function("honeypot_fields", move || {
+            honeypot
+                .fields()
+                .map(|fields| ::minijinja::Value::from_safe_string(fields.html().to_string()))
+                .map_err(|error| {
+                    ::minijinja::Error::new(
+                        ::minijinja::ErrorKind::InvalidOperation,
                         "could not generate honeypot fields",
                     )
                     .with_source(error)
