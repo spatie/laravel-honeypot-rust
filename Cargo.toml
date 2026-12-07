@@ -1,6 +1,6 @@
 [package]
 name = "spatie-laravel-honeypot"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2024"
 rust-version = "1.99"
 authors = ["Freek Van der Herten <freek@spatie.be>"]
@@ -25,7 +25,7 @@ laravel = { package = "laravel-rust", version = ">=0.1.0, <1.0", default-feature
 minijinja = "3"
 minijinja-compat = { package = "minijinja", version = "2" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = "1.0.157"
 serde_urlencoded = "0.7"
 spatie-laravel-package-tools = ">=0.1.0, <1.0"
 thiserror = "2"
