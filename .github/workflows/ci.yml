@@ -59,22 +59,33 @@ jobs:
         env:
           LARAVEL_VERSION: ${{ matrix.version }}
         run: |
-          framework=$(cargo pkgid laravel-rust)
           case "$LARAVEL_VERSION" in
             0.1.*|0.2.*) echo "RUSTFLAGS=$RUSTFLAGS --cfg laravel_legacy_csrf" >> "$GITHUB_ENV" ;;
           esac
-          if [ "$LARAVEL_VERSION" = latest ]; then
-            cargo update -p spatie-laravel-package-tools
-            latest=$(curl -fsS https://index.crates.io/la/ra/laravel-rust | jq -rs '[.[] | select(.yanked == false) | .vers | select(test("^0[.][0-9]+[.][0-9]+$"))] | max_by(split(".") | map(tonumber))')
-            cargo update -p "$framework" --precise "$latest"
-          else
-            case "$LARAVEL_VERSION" in
-              0.1.*) cargo update -p spatie-laravel-package-tools --precise 0.1.0 ;;
-              0.2.*) cargo update -p spatie-laravel-package-tools --precise 0.1.7 ;;
-              *) cargo update -p spatie-laravel-package-tools ;;
-            esac
-            cargo update -p "$framework" --precise "$LARAVEL_VERSION"
+          python3 <<'PY'
+          import os
+          import pathlib
+          import re
+
+          framework = os.environ["LARAVEL_VERSION"]
+          tools = "0.1.7" if framework.startswith(("0.1.", "0.2.")) else "latest"
+          manifest = pathlib.Path("Cargo.toml")
+          content = manifest.read_text()
+          for name, version in [(r"laravel(?:-rust)?", framework), ("spatie-laravel-package-tools", tools)]:
+              if version != "latest":
+                  content = re.sub(
+                      rf'(?m)^({name} = (?:\{{[^\n]*?version = )?)"[^"]+"',
+                      rf'\g<1>"={version}"', content,
+                  )
+          manifest.write_text(content)
+          PY
+          cargo update
+          if [ "$LARAVEL_VERSION" != latest ]; then
+            for framework in $(cargo metadata --locked --format-version 1 | jq -r --arg version "$LARAVEL_VERSION" '.packages[] | select(.name == "laravel-rust" and .version != $version) | .id'); do
+              cargo update -p "$framework" --precise "$LARAVEL_VERSION"
+            done
           fi
+          cargo metadata --locked --format-version 1 | jq -e --arg version "$LARAVEL_VERSION" '[.packages[] | select(.name == "laravel-rust")] | (length == 1) and ($version == "latest" or .[0].version == $version)'
       - run: cargo test --locked --all-targets --all-features
       - run: cargo test --locked --doc --all-features
 
