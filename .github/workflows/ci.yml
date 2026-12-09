@@ -48,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ['0.1.0', latest]
+        version: ['0.1.0', '0.2.0', '0.3.0', latest]
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -60,12 +60,19 @@ jobs:
           LARAVEL_VERSION: ${{ matrix.version }}
         run: |
           framework=$(cargo pkgid laravel-rust)
+          case "$LARAVEL_VERSION" in
+            0.1.*|0.2.*) echo "RUSTFLAGS=$RUSTFLAGS --cfg laravel_legacy_csrf" >> "$GITHUB_ENV" ;;
+          esac
           if [ "$LARAVEL_VERSION" = latest ]; then
             cargo update -p spatie-laravel-package-tools
             latest=$(curl -fsS https://index.crates.io/la/ra/laravel-rust | jq -rs '[.[] | select(.yanked == false) | .vers | select(test("^0[.][0-9]+[.][0-9]+$"))] | max_by(split(".") | map(tonumber))')
             cargo update -p "$framework" --precise "$latest"
           else
-            cargo update -p spatie-laravel-package-tools --precise 0.1.0
+            case "$LARAVEL_VERSION" in
+              0.1.*) cargo update -p spatie-laravel-package-tools --precise 0.1.0 ;;
+              0.2.*) cargo update -p spatie-laravel-package-tools --precise 0.1.7 ;;
+              *) cargo update -p spatie-laravel-package-tools ;;
+            esac
             cargo update -p "$framework" --precise "$LARAVEL_VERSION"
           fi
       - run: cargo test --locked --all-targets --all-features
