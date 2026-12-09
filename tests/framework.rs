@@ -202,6 +202,37 @@ async fn custom_policy_and_responder_can_continue_the_pipeline(app: Application)
 }
 
 #[laravel::test(app = create)]
+async fn concurrent_multipart_requests_keep_their_own_spam_policy(app: Application) {
+    let mut tasks = Vec::new();
+    for (path, accepted) in [("/custom", true), ("/strict", false)]
+        .into_iter()
+        .cycle()
+        .take(8)
+    {
+        let app = app.clone();
+        tasks.push(tokio::spawn(async move {
+            let response = app
+                .post(path)
+                .attach(
+                    "avatar",
+                    Attachment::from_data(b"avatar".to_vec(), "avatar.txt"),
+                )
+                .form([("secret", "let me in")])
+                .await;
+            if accepted {
+                response.assert_see("handler ran");
+                assert!(response.header("x-spam-responder").is_none());
+            } else {
+                response.assert_status(422);
+            }
+        }));
+    }
+    for task in tasks {
+        task.await.unwrap();
+    }
+}
+
+#[laravel::test(app = create)]
 async fn custom_responders_receive_each_reason_for_json_and_multipart(app: Application) {
     let fields = app.get("/fields").await.json();
     let token = fields["token"].as_str().unwrap();

@@ -43,9 +43,13 @@ struct ProtectedRegistration {
 
 struct RegistrationHoneypot;
 
+tokio::task_local! {
+    static REGISTRATION_HONEYPOT: Honeypot;
+}
+
 impl ValidationRule for RegistrationHoneypot {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        let honeypot = field.request("honeypot")?.extension::<Honeypot>().unwrap();
+        let honeypot = REGISTRATION_HONEYPOT.with(Clone::clone);
         honeypot.validate(field).await
     }
 
@@ -72,6 +76,17 @@ fn app(config: Config) -> (Application, Honeypot, Arc<AtomicUsize>) {
             views.namespace("honeypot-test", laravel::embed!("tests/views"));
             views.minijinja(move |environment| for_views.register(environment));
         })
+        .with_errors(|errors, _| {
+            #[cfg(laravel_legacy_csrf)]
+            let _ = errors;
+            #[cfg(not(laravel_legacy_csrf))]
+            errors.respond(|mut response, error, _| {
+                if error.is::<laravel::http::middleware::TokenMismatch>() {
+                    response.headers_mut().insert("x-test-token-mismatch", "true".parse().unwrap());
+                }
+                response
+            });
+        })
         .with_routing(move |routing, _| {
             routing.web(move |route| {
                 route.get("/register", || async { laravel::view::view("honeypot-test::register", ()) });
@@ -88,16 +103,17 @@ fn app(config: Config) -> (Application, Honeypot, Arc<AtomicUsize>) {
                         })))
                     }
                 }).middleware(ProtectAgainstSpam::new(for_routes.clone()).respond_with(RejectSpam));
-                route.post("/rule", move |mut request: Request| {
+                route.post("/rule", move |request: Request| {
                     let honeypot = for_rules.clone();
                     async move {
-                        request.extensions_mut().insert(honeypot);
                         let ProtectedRegistration {
                             name,
                             email,
                             password,
                             valid_from: _valid_from,
-                        } = request.validate::<ProtectedRegistration>().await?;
+                        } = REGISTRATION_HONEYPOT
+                            .scope(honeypot, request.validate::<ProtectedRegistration>())
+                            .await?;
                         Ok::<_, laravel::Error>(Json(json!({
                             "validated": name,
                             "email": email,
@@ -382,7 +398,13 @@ async fn csrf_and_body_readers_coexist_without_origin_bypass() {
         .header("sec-fetch-site", "cross-site")
         .form(&fields)
         .await;
+    #[cfg(laravel_legacy_csrf)]
     invalid.assert_status(419);
+    #[cfg(not(laravel_legacy_csrf))]
+    invalid
+        .assert_status(403)
+        .assert_header("x-csrf-error", "token-mismatch")
+        .assert_header("x-test-token-mismatch", "true");
     fields.retain(|(name, _)| name != "_token");
     let missing = app
         .post("/register")
@@ -390,7 +412,13 @@ async fn csrf_and_body_readers_coexist_without_origin_bypass() {
         .header("sec-fetch-site", "cross-site")
         .form(&fields)
         .await;
+    #[cfg(laravel_legacy_csrf)]
     missing.assert_status(419);
+    #[cfg(not(laravel_legacy_csrf))]
+    missing
+        .assert_status(403)
+        .assert_header("x-csrf-error", "token-mismatch")
+        .assert_header("x-test-token-mismatch", "true");
     eprintln!(
         "POST /register cross-site: valid CSRF -> {}; invalid -> {}; missing -> {}",
         valid.status(),

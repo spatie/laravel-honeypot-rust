@@ -4,6 +4,10 @@ All notable changes to `spatie-laravel-honeypot` will be documented in this file
 
 ## Unreleased
 
+## 0.1.5 - 2026-12-09
+
+- Fix multipart spam checks on Laravel Rust 0.3 while retaining support for 0.1.0 and custom spam policies.
+
 ## 0.1.3 - 2026-12-07
 
 - Update html-escape to 0.3 and add MiniJinja 3 registration through `register_minijinja3`, retaining Laravel's MiniJinja 2 registration and `Fields::html` return type.
