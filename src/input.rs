@@ -9,6 +9,10 @@ use serde::de::{Deserialize, Deserializer, MapAccess, Visitor};
 
 use crate::{Spam, SpamProtection};
 
+tokio::task_local! {
+    static MULTIPART_PROTECTION: Arc<dyn SpamProtection>;
+}
+
 pub(crate) async fn check<P: SpamProtection>(
     request: &mut Request,
     protection: Arc<P>,
@@ -96,10 +100,9 @@ struct MultipartRule;
 
 impl ValidationRule for MultipartRule {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        let protection = field
-            .request("honeypot")?
-            .extension::<Arc<dyn SpamProtection>>()
-            .ok_or_else(|| laravel::abort_with(500, "Missing honeypot protection."))?;
+        let protection = MULTIPART_PROTECTION
+            .try_with(Arc::clone)
+            .map_err(|_| laravel::abort_with(500, "Missing honeypot protection."))?;
         // Retain the typed reason for the responder instead of flashing validation input.
         protection.check(field.input).map_err(|reason| {
             RuleError::Failed(laravel::Error::new(
@@ -118,15 +121,12 @@ async fn check_multipart<P: SpamProtection>(
     request: &mut Request,
     protection: Arc<P>,
 ) -> laravel::Result<Result<(), Spam>> {
-    // Request-local state keeps custom policies available to declared rules on Laravel 0.1.0+.
+    // Scope the policy across native validation without relying on Field's private request access.
     let protection: Arc<dyn SpamProtection> = protection;
-    let previous = request.extensions_mut().insert(protection);
     // Native validation exposes files as well as text, unlike Request::parse's non-file input.
-    let result = request.validate::<MultipartForm>().await;
-    request.extensions_mut().remove::<Arc<dyn SpamProtection>>();
-    if let Some(previous) = previous {
-        request.extensions_mut().insert(previous);
-    }
+    let result = MULTIPART_PROTECTION
+        .scope(protection, request.validate::<MultipartForm>())
+        .await;
     match result {
         Ok(_) => Ok(Ok(())),
         Err(ValidationError::Invalid(_)) => Ok(Err(Spam::Fields)),
