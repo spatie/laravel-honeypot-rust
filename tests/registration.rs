@@ -43,9 +43,13 @@ struct ProtectedRegistration {
 
 struct RegistrationHoneypot;
 
+tokio::task_local! {
+    static REGISTRATION_HONEYPOT: Honeypot;
+}
+
 impl ValidationRule for RegistrationHoneypot {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        let honeypot = field.request("honeypot")?.extension::<Honeypot>().unwrap();
+        let honeypot = REGISTRATION_HONEYPOT.with(Clone::clone);
         honeypot.validate(field).await
     }
 
@@ -99,16 +103,17 @@ fn app(config: Config) -> (Application, Honeypot, Arc<AtomicUsize>) {
                         })))
                     }
                 }).middleware(ProtectAgainstSpam::new(for_routes.clone()).respond_with(RejectSpam));
-                route.post("/rule", move |mut request: Request| {
+                route.post("/rule", move |request: Request| {
                     let honeypot = for_rules.clone();
                     async move {
-                        request.extensions_mut().insert(honeypot);
                         let ProtectedRegistration {
                             name,
                             email,
                             password,
                             valid_from: _valid_from,
-                        } = request.validate::<ProtectedRegistration>().await?;
+                        } = REGISTRATION_HONEYPOT
+                            .scope(honeypot, request.validate::<ProtectedRegistration>())
+                            .await?;
                         Ok::<_, laravel::Error>(Json(json!({
                             "validated": name,
                             "email": email,
