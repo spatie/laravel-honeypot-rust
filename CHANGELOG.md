@@ -4,6 +4,8 @@ All notable changes to `spatie-laravel-honeypot` will be documented in this file
 
 ## Unreleased
 
+- Support Laravel Rust 0.4, where `InputValue` is opaque. Earlier versions keep working.
+
 ## 0.1.5 - 2026-12-09
 
 - Fix multipart spam checks on Laravel Rust 0.3 while retaining support for 0.1.0 and custom spam policies.

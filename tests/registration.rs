@@ -259,8 +259,8 @@ async fn clock_rollback_is_too_fast_even_with_no_minimum_age() {
             .unwrap(),
     );
     let input = [
-        (fields.name_field, InputValue::String(String::new())),
-        (fields.timing_field, InputValue::String(fields.token)),
+        (fields.name_field, InputValue::from(String::new())),
+        (fields.timing_field, InputValue::from(fields.token)),
     ]
     .into_iter()
     .collect();
@@ -458,11 +458,11 @@ async fn tokens_are_bound_to_the_form_and_support_key_rotation() {
             let input = [
                 (
                     fields.name_field.clone(),
-                    laravel::validation::InputValue::String(String::new()),
+                    laravel::validation::InputValue::from(String::new()),
                 ),
                 (
                     fields.timing_field.clone(),
-                    laravel::validation::InputValue::String(fields.token),
+                    laravel::validation::InputValue::from(fields.token),
                 ),
             ]
             .into_iter()
