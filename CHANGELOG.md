@@ -4,6 +4,8 @@ All notable changes to `spatie-laravel-honeypot` will be documented in this file
 
 ## Unreleased
 
+## 0.1.6 - 2026-12-16
+
 - Support Laravel Rust 0.4, where `InputValue` is opaque. Earlier versions keep working.
 
 ## 0.1.5 - 2026-12-09
