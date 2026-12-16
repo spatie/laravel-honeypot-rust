@@ -141,11 +141,11 @@ impl Honeypot {
         if names.next().is_some() {
             return Err(Spam::Fields);
         }
-        match value {
-            InputValue::Null => {}
-            InputValue::String(value) if value.is_empty() => {}
-            InputValue::String(_) => return Err(Spam::Filled),
-            _ => return Err(Spam::Fields),
+        match value.as_str() {
+            Some("") => {}
+            Some(_) => return Err(Spam::Filled),
+            None if value.is_null() => {}
+            None => return Err(Spam::Fields),
         }
         if !self.config.check_timing {
             return Ok(());
