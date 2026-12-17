@@ -36,8 +36,8 @@ pub(crate) async fn check<P: SpamProtection>(
                 // Preserve duplicates as a wrong-typed value instead of silently keeping one.
                 input
                     .entry(name)
-                    .and_modify(|value| *value = InputValue::Array(Vec::new()))
-                    .or_insert(InputValue::String(value));
+                    .and_modify(|value| *value = InputValue::from(serde_json::json!([])))
+                    .or_insert(InputValue::from(value));
             }
             input
         }
@@ -70,7 +70,7 @@ impl<'de> Deserialize<'de> for JsonInput {
                     // A duplicate trap/token must not disappear when decoding a JSON object.
                     input
                         .entry(name)
-                        .and_modify(|value| *value = InputValue::Array(Vec::new()))
+                        .and_modify(|value| *value = InputValue::from(serde_json::json!([])))
                         .or_insert_with(|| InputValue::from(value));
                 }
                 Ok(JsonInput(input))
