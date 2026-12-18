@@ -11,7 +11,7 @@ use crate::{Config, Honeypot};
 /// Per-form instances, middleware placement, and template helpers remain explicit.
 #[must_use]
 pub fn service_provider() -> impl ServiceProvider {
-    Package::new("honeypot")
+    Package::<Config>::new("honeypot")
         .config(|config, env| {
             config.set(Config::from_env(env));
         })

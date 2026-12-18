@@ -48,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ['0.1.0', '0.2.0', '0.3.0', '0.4.0', latest]
+        version: ['0.3.0', '0.4.0', latest]
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -59,16 +59,13 @@ jobs:
         env:
           LARAVEL_VERSION: ${{ matrix.version }}
         run: |
-          case "$LARAVEL_VERSION" in
-            0.1.*|0.2.*) echo "RUSTFLAGS=$RUSTFLAGS --cfg laravel_legacy_csrf" >> "$GITHUB_ENV" ;;
-          esac
           python3 <<'PY'
           import os
           import pathlib
           import re
 
           framework = os.environ["LARAVEL_VERSION"]
-          tools = "0.1.7" if framework.startswith(("0.1.", "0.2.")) else "latest"
+          tools = "0.1.10" if framework == "0.3.0" else "latest"
           manifest = pathlib.Path("Cargo.toml")
           content = manifest.read_text()
           for name, version in [(r"laravel(?:-rust)?", framework), ("spatie-laravel-package-tools", tools)]:
