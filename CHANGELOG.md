@@ -2,6 +2,12 @@
 
 All notable changes to `spatie-laravel-honeypot` will be documented in this file.
 
+## 0.1.7 - Unreleased
+
+- Require Package Tools >=0.1.10, <1.0 and Laravel Rust >=0.3.0, <1.0. Laravel Rust 0.1 and 0.2 are no longer supported.
+- Use `Package<Config>` internally so nested package providers have distinct identities. The public `impl ServiceProvider` return type is unchanged.
+- Test Laravel Rust 0.3, 0.4 and latest without older Package Tools pins or legacy CSRF test configuration.
+
 ## Unreleased
 
 ## 0.1.6 - 2026-12-16

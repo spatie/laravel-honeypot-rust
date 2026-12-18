@@ -7,16 +7,16 @@ weight: 3
 
 1. Install Rust 1.99 or newer using [rustup](https://rustup.rs/). The repository pins 1.99.0 in `rust-toolchain.toml`.
 
-2. Install version 0.1.2 from crates.io:
+2. Install version 0.1.7 from crates.io:
 
 ```toml
 [dependencies]
-spatie-laravel-honeypot = "0.1.2"
+spatie-laravel-honeypot = "0.1.7"
 ```
 
 Keep `Cargo.lock` committed. For local development, use `path = "../laravel-honeypot-rust"` instead of the registry version.
 
-The runtime dependencies are `laravel-rust >=0.1.0, <1.0` with MiniJinja enabled and `spatie-laravel-package-tools >=0.1.0, <1.0` from crates.io. No framework substitutes or local patches are needed.
+The runtime dependencies are `laravel-rust >=0.3.0, <1.0` with MiniJinja enabled and `spatie-laravel-package-tools >=0.1.10, <1.0` from crates.io. Laravel Rust 0.1 and 0.2 are no longer supported. No framework substitutes or local patches are needed.
 
 ## Configure the application
 

@@ -1,6 +1,6 @@
 [package]
 name = "spatie-laravel-honeypot"
-version = "0.1.6"
+version = "0.1.7"
 edition = "2024"
 rust-version = "1.99"
 authors = ["Freek Van der Herten <freek@spatie.be>"]
@@ -21,13 +21,13 @@ inertia = ["laravel/inertia"]
 
 [dependencies]
 html-escape = "0.3"
-laravel = { package = "laravel-rust", version = ">=0.1.0, <1.0", default-features = false, features = ["minijinja"] }
+laravel = { package = "laravel-rust", version = ">=0.3.0, <1.0", default-features = false, features = ["minijinja"] }
 minijinja = "3"
 minijinja-compat = { package = "minijinja", version = "2" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.157"
 serde_urlencoded = "0.7"
-spatie-laravel-package-tools = ">=0.1.0, <1.0"
+spatie-laravel-package-tools = ">=0.1.10, <1.0"
 thiserror = "2"
 tokio = { version = "1", features = ["rt"] }
 
