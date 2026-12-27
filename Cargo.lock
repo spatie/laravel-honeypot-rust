@@ -3147,7 +3147,7 @@ dependencies = [
 
 [[package]]
 name = "spatie-laravel-honeypot"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "html-escape",
  "laravel-rust",
